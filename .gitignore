@@ -1,0 +1,32 @@
+# Flutter/Dart build outputs
+build/
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+*.swp
+
+# macOS
+.DS_Store
+
+# Temporary files
+*.log
+*.tmp
+/tmp/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Test coverage
+coverage/
+
+# Environment
+.env
+.env.local
