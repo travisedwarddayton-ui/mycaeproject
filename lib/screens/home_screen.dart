@@ -179,6 +179,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Process uploaded PDF files
   Future<void> _processFiles(List<PlatformFile> files) async {
+    print('📂 ===== PROCESSING ${files.length} PDF FILE(S) =====');
+    
     setState(() {
       _isProcessing = true;
       _errorMessage = null;
@@ -190,15 +192,22 @@ class _HomeScreenState extends State<HomeScreen> {
       int failCount = 0;
       
       for (final file in files) {
+        print('📄 Processing file: ${file.name}');
+        print('   File size: ${file.size} bytes');
+        print('   Has bytes: ${file.bytes != null}');
+        
         if (file.bytes == null) {
+          print('⚠️  Skipping ${file.name} - no bytes available');
           failCount++;
           continue;
         }
         
+        print('🔄 Calling PDF extractor for ${file.name}...');
         final itvData = await _pdfExtractor.extractFromPDF(
           file.bytes!,
           file.name,
         );
+        print('🔄 Extractor returned: ${itvData != null ? "SUCCESS" : "NULL"}');
         
         if (itvData != null) {
           extractedData.add(itvData);

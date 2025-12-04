@@ -7,9 +7,15 @@ import '../models/itv_data.dart';
 class PDFExtractorService {
   /// Extract ITV data from PDF bytes
   Future<ITVData?> extractFromPDF(Uint8List pdfBytes, String filename) async {
+    // Always print to console (not just debug mode)
+    print('🔍 Starting PDF extraction for: $filename');
+    print('   PDF size: ${pdfBytes.length} bytes');
+    
     try {
       // Load PDF document using Syncfusion
+      print('📄 Loading PDF with Syncfusion...');
       final PdfDocument document = PdfDocument(inputBytes: pdfBytes);
+      print('📖 PDF loaded successfully, pages: ${document.pages.count}');
       
       // Extract text from all pages
       final StringBuffer fullText = StringBuffer();
@@ -29,8 +35,19 @@ class PDFExtractorService {
       
       final text = fullText.toString();
       
-      if (kDebugMode) {
-        debugPrint('📄 Extracted ${text.length} characters from $filename');
+      print('📄 Extracted ${text.length} characters from $filename');
+      if (text.length > 0) {
+        // Show more text to find MMA location
+        final previewLength = text.length > 2000 ? 2000 : text.length;
+        print('   First $previewLength chars: ${text.substring(0, previewLength)}');
+        print('   Looking for MMA in full text...');
+        
+        // Search for common section headers
+        if (text.toUpperCase().contains('DATOS TÉCNICOS') || 
+            text.toUpperCase().contains('DATOS TECNICOS') ||
+            text.toUpperCase().contains('CARACTERÍSTICAS')) {
+          print('   ✓ Found technical data section');
+        }
       }
       
       // Extract fields using regex patterns
@@ -44,24 +61,25 @@ class PDFExtractorService {
       final esServicioPublico = _detectServicioPublico(text, tipoVehiculo);
       
       // Validate required fields
+      print('🔍 Validating extracted fields:');
+      print('   Matricula: "$matricula" (${matricula.isEmpty ? "EMPTY" : "OK"})');
+      print('   Bastidor: "$bastidor" (${bastidor.isEmpty ? "EMPTY" : "OK"})');
+      print('   Resultado: "$resultado" (${resultado.isEmpty ? "EMPTY" : "OK"})');
+      print('   MMA: $mma kg (${mma == 0 ? "MISSING" : "OK"})');
+      
       if (matricula.isEmpty || bastidor.isEmpty || resultado.isEmpty || mma == 0) {
-        if (kDebugMode) {
-          debugPrint('❌ Failed to extract required fields from $filename');
-          debugPrint('   Matricula: $matricula');
-          debugPrint('   Bastidor: $bastidor');
-          debugPrint('   Resultado: $resultado');
-          debugPrint('   MMA: $mma');
-          debugPrint('   Extracted text preview: ${text.substring(0, text.length > 500 ? 500 : text.length)}');
+        print('❌ Failed to extract required fields from $filename');
+        
+        // If MMA is missing, show more context to help debug
+        if (mma == 0 && text.length > 0) {
+          print('📋 FULL TEXT FOR DEBUGGING (first 3000 chars):');
+          print(text.substring(0, text.length > 3000 ? 3000 : text.length));
         }
+        
         return null;
       }
       
-      if (kDebugMode) {
-        debugPrint('✅ Successfully extracted ITV data from $filename');
-        debugPrint('   Matricula: $matricula');
-        debugPrint('   MMA: $mma kg');
-        debugPrint('   Resultado: $resultado');
-      }
+      print('✅ Successfully extracted ITV data from $filename');
       
       return ITVData(
         matricula: matricula,
@@ -74,10 +92,10 @@ class PDFExtractorService {
         esServicioPublico: esServicioPublico,
         nombreArchivo: filename,
       );
-    } catch (e) {
-      if (kDebugMode) {
-        debugPrint('❌ Error extracting PDF data from $filename: $e');
-      }
+    } catch (e, stackTrace) {
+      print('❌ ERROR extracting PDF data from $filename');
+      print('   Error: $e');
+      print('   Stack trace: $stackTrace');
       return null;
     }
   }
@@ -208,25 +226,130 @@ class PDFExtractorService {
 
   /// Extract MMA (Masa Máxima Autorizada)
   int _extractMMA(String text) {
-    // Look for MMA in kg
+    print('🔍 Searching for MMA patterns...');
+    
+    // Look for MMA in kg with many different formats
     final patterns = [
+      // Standard formats
       RegExp(r'Masa Máxima Autorizada[:\s\(MMA\)]*[:\s]*(\d{3,6})\s*kg', caseSensitive: false),
       RegExp(r'MMA[:\s]+(\d{3,6})\s*kg', caseSensitive: false),
       RegExp(r'M\.M\.A\.?[:\s]+(\d{3,6})\s*kg', caseSensitive: false),
-      RegExp(r'Masa.*?Autorizada.*?[:\s]+(\d{3,6})\s*kg', caseSensitive: false),
-      // Sometimes MMA appears without "kg" suffix
-      RegExp(r'Masa Máxima Autorizada[:\s\(MMA\)]*[:\s]+(\d{3,6})\s*(?:$|\n|\s[A-Za-z])', caseSensitive: false),
+      
+      // With colons, spaces, or line breaks
+      RegExp(r'Masa Máxima Autorizada[:\s]+(\d{3,6})', caseSensitive: false),
+      RegExp(r'Masa máxima autorizada[:\s]+(\d{3,6})', caseSensitive: false),
+      RegExp(r'MASA MÁXIMA AUTORIZADA[:\s]+(\d{3,6})', caseSensitive: false),
+      RegExp(r'MASA MAXIMA AUTORIZADA[:\s]+(\d{3,6})', caseSensitive: false),
+      
+      // Short forms
+      RegExp(r'MMA[:\s]*(\d{3,6})\s*(?:kg|KG)?', caseSensitive: false),
+      RegExp(r'M\.M\.A[:\s]*(\d{3,6})', caseSensitive: false),
+      
+      // With "TARA" or "PESO" context (MMA usually near these)
+      RegExp(r'TARA.*?(\d{3,6})\s*kg.*?MMA.*?(\d{3,6})', caseSensitive: false),
+      RegExp(r'Peso.*?(\d{3,6})', caseSensitive: false),
+      
+      // Just look for "MMA" followed by a number within 50 chars
+      RegExp(r'MMA[^0-9]{0,50}(\d{3,6})', caseSensitive: false),
+      
+      // Alternative Spanish terms
+      RegExp(r'Peso.*?máximo.*?(\d{3,6})', caseSensitive: false),
+      RegExp(r'Carga.*?máxima.*?(\d{3,6})', caseSensitive: false),
     ];
     
-    for (final pattern in patterns) {
+    for (int i = 0; i < patterns.length; i++) {
+      final pattern = patterns[i];
       final match = pattern.firstMatch(text);
       if (match != null) {
         try {
-          return int.parse(match.group(1)!);
+          final value = int.parse(match.group(match.groupCount)!);
+          // Sanity check: MMA should be between 500 kg and 100,000 kg
+          if (value >= 500 && value <= 100000) {
+            print('✅ Found MMA using pattern $i: $value kg');
+            return value;
+          } else {
+            print('⚠️  Pattern $i matched but value $value is out of range');
+          }
         } catch (e) {
+          print('⚠️  Pattern $i matched but failed to parse: $e');
           continue;
         }
       }
+    }
+    
+    print('❌ No MMA pattern matched');
+    
+    // Last resort: Look for weight-related keywords followed by numbers
+    // Common patterns in Spanish ITV:
+    // - "Tara: XXXX" followed by "MMA: YYYY" or "Peso máximo: YYYY"
+    // - Numbers in a "PESOS" or "MASAS" section
+    final contextPatterns = [
+      // Look for "Tara" followed by MMA within next 200 chars
+      RegExp(r'Tara[:\s]*(\d{3,5})[^\d]*(?:MMA|Peso.*?máximo|Masa.*?máxima)[:\s]*(\d{3,6})', caseSensitive: false),
+      // Look for rows with multiple weights
+      RegExp(r'(\d{3,5})[^\d]{1,30}(\d{4,6})[^\d]{1,30}(\d{3,5})', caseSensitive: false),
+      // Look near "kg" mentions
+      RegExp(r'(\d{4,6})\s*kg', caseSensitive: false),
+      // Just find largest 4-5 digit number (likely MMA for vehicles)
+      RegExp(r'\b(\d{4,5})\b'),
+    ];
+    
+    // Try each fallback pattern
+    for (int i = 0; i < contextPatterns.length; i++) {
+      final matches = contextPatterns[i].allMatches(text);
+      if (matches.isNotEmpty) {
+        print('   Trying fallback pattern $i, found ${matches.length} matches');
+        
+        // For Tara/MMA pattern, take the second (larger) number
+        if (i == 0 && matches.first.groupCount >= 2) {
+          try {
+            final value = int.parse(matches.first.group(2)!);
+            if (value >= 500 && value <= 100000) {
+              print('✅ Found MMA using Tara/MMA context: $value kg');
+              return value;
+            }
+          } catch (e) {
+            continue;
+          }
+        }
+        
+        // For "kg" pattern, take the number before kg
+        if (i == 2) {
+          for (final match in matches) {
+            try {
+              final value = int.parse(match.group(1)!);
+              if (value >= 3000 && value <= 100000) {
+                print('✅ Found MMA near "kg": $value kg');
+                return value;
+              }
+            } catch (e) {
+              continue;
+            }
+          }
+        }
+      }
+    }
+    
+    // Ultimate fallback: find the largest 4-6 digit number in reasonable range
+    final allNumbers = RegExp(r'\b(\d{4,6})\b').allMatches(text);
+    print('   Found ${allNumbers.length} potential 4-6 digit numbers');
+    
+    int maxValue = 0;
+    for (final match in allNumbers) {
+      try {
+        final value = int.parse(match.group(1)!);
+        // MMA for buses/trucks is typically 3,000 - 50,000 kg
+        if (value >= 3000 && value <= 50000 && value > maxValue) {
+          maxValue = value;
+        }
+      } catch (e) {
+        continue;
+      }
+    }
+    
+    if (maxValue > 0) {
+      print('⚠️  Using largest reasonable number as MMA: $maxValue kg (fallback)');
+      return maxValue;
     }
     
     return 0;
