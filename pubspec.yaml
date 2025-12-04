@@ -35,8 +35,8 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   
-  # PDF processing
-  pdfx: 2.6.0
+  # PDF processing - Syncfusion for robust text extraction
+  syncfusion_flutter_pdf: 26.2.14
   
   # File picker for web
   file_picker: 8.1.4

@@ -2,7 +2,6 @@ import 'dart:typed_data';
 import 'dart:html' show document, AnchorElement;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/foundation.dart' show kIsWeb, kDebugMode;
 import '../models/itv_data.dart';
 import '../models/cae_result.dart';
@@ -187,9 +186,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       final List<ITVData> extractedData = [];
+      int successCount = 0;
+      int failCount = 0;
       
       for (final file in files) {
-        if (file.bytes == null) continue;
+        if (file.bytes == null) {
+          failCount++;
+          continue;
+        }
         
         final itvData = await _pdfExtractor.extractFromPDF(
           file.bytes!,
@@ -198,7 +202,9 @@ class _HomeScreenState extends State<HomeScreen> {
         
         if (itvData != null) {
           extractedData.add(itvData);
+          successCount++;
         } else {
+          failCount++;
           if (kDebugMode) {
             debugPrint('⚠️ No se pudo extraer datos de: ${file.name}');
           }
@@ -208,7 +214,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (extractedData.isEmpty) {
         setState(() {
           _errorMessage = 'No se pudieron extraer datos de los PDFs seleccionados. '
-              'Asegúrate de que sean informes ITV válidos.';
+              'Asegúrate de que sean informes ITV válidos en español con los campos requeridos '
+              '(Matrícula, Bastidor, MMA, Resultado).';
           _isProcessing = false;
         });
         return;
@@ -221,6 +228,16 @@ class _HomeScreenState extends State<HomeScreen> {
         _results = results;
         _isProcessing = false;
       });
+      
+      // Show success message
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('✓ $successCount PDFs analizados correctamente${failCount > 0 ? ' ($failCount fallidos)' : ''}'),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 3),
+        ),
+      );
     } catch (e) {
       setState(() {
         _errorMessage = 'Error procesando archivos: $e';

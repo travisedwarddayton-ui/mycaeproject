@@ -1,18 +1,37 @@
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
+import 'package:syncfusion_flutter_pdf/pdf.dart';
 import '../models/itv_data.dart';
 
-/// Service for extracting ITV data from PDF files using text parsing and regex
+/// Service for extracting ITV data from PDF files using Syncfusion PDF
 class PDFExtractorService {
   /// Extract ITV data from PDF bytes
   Future<ITVData?> extractFromPDF(Uint8List pdfBytes, String filename) async {
     try {
-      // For this MVP, we use a simple approach: extract text from raw PDF bytes
-      // This works well with ReportLab-generated PDFs (our sample files)
-      // In production, you might want to use a more robust PDF text extraction library
+      // Load PDF document using Syncfusion
+      final PdfDocument document = PdfDocument(inputBytes: pdfBytes);
       
-      // Convert PDF bytes to string to extract embedded text
-      final text = String.fromCharCodes(pdfBytes);
+      // Extract text from all pages
+      final StringBuffer fullText = StringBuffer();
+      
+      // Use PdfTextExtractor to extract text from the document
+      final PdfTextExtractor extractor = PdfTextExtractor(document);
+      
+      for (int i = 0; i < document.pages.count; i++) {
+        // Extract text from each page
+        final String pageText = extractor.extractText(startPageIndex: i, endPageIndex: i);
+        fullText.write(pageText);
+        fullText.write('\n');
+      }
+      
+      // Dispose document
+      document.dispose();
+      
+      final text = fullText.toString();
+      
+      if (kDebugMode) {
+        debugPrint('📄 Extracted ${text.length} characters from $filename');
+      }
       
       // Extract fields using regex patterns
       final matricula = _extractMatricula(text);
@@ -32,8 +51,16 @@ class PDFExtractorService {
           debugPrint('   Bastidor: $bastidor');
           debugPrint('   Resultado: $resultado');
           debugPrint('   MMA: $mma');
+          debugPrint('   Extracted text preview: ${text.substring(0, text.length > 500 ? 500 : text.length)}');
         }
         return null;
+      }
+      
+      if (kDebugMode) {
+        debugPrint('✅ Successfully extracted ITV data from $filename');
+        debugPrint('   Matricula: $matricula');
+        debugPrint('   MMA: $mma kg');
+        debugPrint('   Resultado: $resultado');
       }
       
       return ITVData(
@@ -82,7 +109,7 @@ class PDFExtractorService {
   String _extractBastidor(String text) {
     // VIN is 17 alphanumeric characters
     final patterns = [
-      RegExp(r'Bastidor[:\s]+([A-Z0-9]{17})', caseSensitive: false),
+      RegExp(r'Bastidor[:\s\(VIN\)]*[:\s]+([A-Z0-9]{17})', caseSensitive: false),
       RegExp(r'VIN[:\s]+([A-Z0-9]{17})', caseSensitive: false),
       RegExp(r'\b([A-Z0-9]{17})\b'),
     ];
@@ -183,10 +210,12 @@ class PDFExtractorService {
   int _extractMMA(String text) {
     // Look for MMA in kg
     final patterns = [
-      RegExp(r'Masa Máxima Autorizada[:\s\(MMA\)]+(\d{3,6})\s*kg', caseSensitive: false),
+      RegExp(r'Masa Máxima Autorizada[:\s\(MMA\)]*[:\s]*(\d{3,6})\s*kg', caseSensitive: false),
       RegExp(r'MMA[:\s]+(\d{3,6})\s*kg', caseSensitive: false),
       RegExp(r'M\.M\.A\.?[:\s]+(\d{3,6})\s*kg', caseSensitive: false),
-      RegExp(r'Masa.*?Autorizada.*?(\d{3,6})\s*kg', caseSensitive: false),
+      RegExp(r'Masa.*?Autorizada.*?[:\s]+(\d{3,6})\s*kg', caseSensitive: false),
+      // Sometimes MMA appears without "kg" suffix
+      RegExp(r'Masa Máxima Autorizada[:\s\(MMA\)]*[:\s]+(\d{3,6})\s*(?:$|\n|\s[A-Za-z])', caseSensitive: false),
     ];
     
     for (final pattern in patterns) {
