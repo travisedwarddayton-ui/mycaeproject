@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../widgets/euro_loading_indicator.dart';
+import '../services/firebase_service.dart';
 
 /// Authentication screen for user sign-up
 /// Appears when user clicks "Reclamar Mi Dinero" button
@@ -55,25 +56,61 @@ class _AuthScreenState extends State<AuthScreen> {
       _isLoading = true;
     });
 
-    // Simulate API call
-    await Future.delayed(const Duration(seconds: 2));
+    try {
+      // Save lead data to Firebase Firestore
+      final leadData = {
+        // Account Information
+        'name': _nameController.text,
+        'email': _emailController.text,
+        'phone': _phoneController.text,
+        'company': _companyController.text.isEmpty ? null : _companyController.text,
+        'auth_method': 'email',
+        
+        // Vehicle Data
+        'vehicle_data': widget.vehicleData ?? {},
+        
+        // CAE Evaluation Results (TRA050, TRA020, TRA010)
+        'cae_results': widget.caeResults ?? {},
+        
+        // Metadata
+        'created_at': DateTime.now().toIso8601String(),
+        'gdpr_consent': true,
+        'gdpr_consent_date': DateTime.now().toIso8601String(),
+      };
 
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
+      await FirebaseService.saveLead(leadData);
 
-      // Show success message
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('¡Registro exitoso! Nos pondremos en contacto pronto.'),
-          backgroundColor: Colors.green,
-          duration: Duration(seconds: 3),
-        ),
-      );
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
 
-      // Return to previous screen
-      Navigator.pop(context, true);
+        // Show success message
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('¡Registro exitoso! Nos pondremos en contacto pronto.'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 3),
+          ),
+        );
+
+        // Return to previous screen
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al guardar los datos: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     }
   }
 
@@ -94,23 +131,67 @@ class _AuthScreenState extends State<AuthScreen> {
       _isLoading = true;
     });
 
-    // Simulate Google Sign-In
-    await Future.delayed(const Duration(seconds: 2));
+    try {
+      // TODO: Implement actual Google Sign-In
+      // For now, simulate successful Google authentication
+      await Future.delayed(const Duration(seconds: 2));
+      
+      // Simulate Google user data
+      final googleUserName = 'Usuario Google';
+      final googleUserEmail = 'usuario@gmail.com';
 
-    if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
+      // Save lead data to Firebase Firestore
+      final leadData = {
+        // Account Information (from Google)
+        'name': googleUserName,
+        'email': googleUserEmail,
+        'phone': null, // Google doesn't provide phone by default
+        'company': null,
+        'auth_method': 'google',
+        
+        // Vehicle Data
+        'vehicle_data': widget.vehicleData ?? {},
+        
+        // CAE Evaluation Results (TRA050, TRA020, TRA010)
+        'cae_results': widget.caeResults ?? {},
+        
+        // Metadata
+        'created_at': DateTime.now().toIso8601String(),
+        'gdpr_consent': true,
+        'gdpr_consent_date': DateTime.now().toIso8601String(),
+      };
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('¡Autenticación con Google exitosa!'),
-          backgroundColor: Colors.green,
-          duration: Duration(seconds: 3),
-        ),
-      );
+      await FirebaseService.saveLead(leadData);
 
-      Navigator.pop(context, true);
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('¡Autenticación con Google exitosa!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 3),
+          ),
+        );
+
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al autenticar con Google: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     }
   }
 

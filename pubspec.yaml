@@ -32,6 +32,10 @@ dependencies:
   # Core dependencies for CAE Express TRA020
   cupertino_icons: ^1.0.8
   
+  # Firebase for lead storage (LOCKED versions for Flutter 3.35.4)
+  firebase_core: 3.6.0
+  cloud_firestore: 5.4.3
+  
   # HTTP client for Gemini backend API
   http: 1.2.2
   

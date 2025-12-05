@@ -1,0 +1,198 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Firebase service for storing lead data
+/// Stores account information and CAE evaluation results in a single document
+class FirebaseService {
+  static final FirebaseService _instance = FirebaseService._internal();
+  factory FirebaseService() => _instance;
+  FirebaseService._internal();
+  
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  /// Static method to save lead data (convenience method)
+  static Future<String> saveLead(Map<String, dynamic> leadData) async {
+    try {
+      final firestore = FirebaseFirestore.instance;
+      
+      // Ensure timestamp is set
+      leadData['timestamp'] = FieldValue.serverTimestamp();
+      leadData['status'] = leadData['status'] ?? 'new';
+      leadData['source'] = leadData['source'] ?? 'web_app';
+      
+      // Normalize email if present
+      if (leadData['email'] != null) {
+        leadData['email'] = (leadData['email'] as String).toLowerCase();
+      }
+      
+      // Add document to 'leads' collection
+      final docRef = await firestore.collection('leads').add(leadData);
+      
+      return docRef.id;
+    } catch (e) {
+      throw Exception('Error saving lead to Firebase: $e');
+    }
+  }
+
+  /// Store a new lead with account info and CAE results in a single document
+  /// 
+  /// Document structure:
+  /// {
+  ///   // Account Information
+  ///   "name": "Juan García",
+  ///   "email": "juan@transport.es",
+  ///   "phone": "+34 600 123 456",
+  ///   "company": "Transportes García SL",
+  ///   
+  ///   // Vehicle Information
+  ///   "vehicleData": {
+  ///     "matricula": "5442MFB",
+  ///     "tipo": "FURGONETA",
+  ///     "fecha_matriculacion": "23/02/2023"
+  ///   },
+  ///   
+  ///   // CAE Evaluation Results
+  ///   "caeResults": {
+  ///     "TRA050": {
+  ///       "eligible": true,
+  ///       "cae_anual": 234,
+  ///       "eur_anual_min": 13548,
+  ///       "eur_anual_max": 16818,
+  ///       "ficha": "TRA050 - Renovación Eléctrica",
+  ///       ...
+  ///     },
+  ///     "TRA020": { ... },
+  ///     "TRA010": { ... }
+  ///   },
+  ///   
+  ///   // Metadata
+  ///   "timestamp": Timestamp,
+  ///   "gdprConsent": true,
+  ///   "source": "web_app",
+  ///   "ipAddress": "optional"
+  /// }
+  Future<String> storeLead({
+    required String name,
+    required String email,
+    required String phone,
+    String? company,
+    Map<String, dynamic>? vehicleData,
+    Map<String, Map<String, dynamic>>? caeResults,
+    String? ipAddress,
+  }) async {
+    try {
+      // Create a single document with all information
+      final leadData = {
+        // Account Information
+        'name': name,
+        'email': email.toLowerCase(), // Normalize email
+        'phone': phone,
+        'company': company ?? '',
+        
+        // Vehicle Information (if provided)
+        'vehicleData': vehicleData ?? {},
+        
+        // CAE Evaluation Results (if provided)
+        'caeResults': caeResults ?? {},
+        
+        // Calculate total estimated value from CAE results
+        'estimatedValue': _calculateTotalValue(caeResults),
+        
+        // Metadata
+        'timestamp': FieldValue.serverTimestamp(),
+        'gdprConsent': true, // User accepted GDPR terms
+        'source': 'web_app',
+        'ipAddress': ipAddress ?? 'unknown',
+        'status': 'new', // Lead status: new, contacted, qualified, converted
+      };
+
+      // Add document to 'leads' collection
+      final docRef = await _firestore.collection('leads').add(leadData);
+      
+      return docRef.id; // Return document ID
+      
+    } catch (e) {
+      throw Exception('Error storing lead in Firebase: $e');
+    }
+  }
+
+  /// Calculate total estimated annual value from CAE results
+  Map<String, dynamic> _calculateTotalValue(Map<String, Map<String, dynamic>>? caeResults) {
+    if (caeResults == null || caeResults.isEmpty) {
+      return {
+        'totalCAE': 0,
+        'eurMin': 0,
+        'eurMax': 0,
+      };
+    }
+
+    int totalCAE = 0;
+    int totalEurMin = 0;
+    int totalEurMax = 0;
+
+    for (var measure in caeResults.values) {
+      if (measure['eligible'] == true) {
+        // Use annual values for TRA020 and TRA010, annual for TRA050
+        totalCAE += (measure['cae_anual'] as int?) ?? 0;
+        totalEurMin += (measure['eur_anual_min'] as int?) ?? 0;
+        totalEurMax += (measure['eur_anual_max'] as int?) ?? 0;
+      }
+    }
+
+    return {
+      'totalCAE': totalCAE,
+      'eurMin': totalEurMin,
+      'eurMax': totalEurMax,
+    };
+  }
+
+  /// Check if email already exists (optional - prevent duplicate leads)
+  Future<bool> emailExists(String email) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('leads')
+          .where('email', isEqualTo: email.toLowerCase())
+          .limit(1)
+          .get();
+      
+      return querySnapshot.docs.isNotEmpty;
+    } catch (e) {
+      return false; // If error, allow submission
+    }
+  }
+
+  /// Update lead status (for CRM workflow)
+  Future<void> updateLeadStatus(String leadId, String status) async {
+    try {
+      await _firestore.collection('leads').doc(leadId).update({
+        'status': status,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      throw Exception('Error updating lead status: $e');
+    }
+  }
+
+  /// Get all leads (for admin dashboard)
+  Stream<QuerySnapshot> getLeadsStream() {
+    return _firestore
+        .collection('leads')
+        .orderBy('timestamp', descending: true)
+        .snapshots();
+  }
+
+  /// Search leads by email
+  Future<List<Map<String, dynamic>>> searchLeadsByEmail(String email) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('leads')
+          .where('email', isEqualTo: email.toLowerCase())
+          .get();
+      
+      return querySnapshot.docs
+          .map((doc) => {...doc.data(), 'id': doc.id})
+          .toList();
+    } catch (e) {
+      return [];
+    }
+  }
+}

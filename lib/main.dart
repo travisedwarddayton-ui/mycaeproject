@@ -1,8 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 import 'screens/home_screen.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  
+  // Initialize Firebase
+  // NOTE: Update firebase_options.dart with your actual Firebase project credentials
+  // Get them from: Firebase Console > Project Settings > Your apps > Web app
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    // Firebase initialization failed - app will still work but lead storage won't
+    // ignore: avoid_print
+    if (kDebugMode) {
+      debugPrint('Firebase initialization error: $e');
+      debugPrint('Please update firebase_options.dart with your Firebase project credentials');
+    }
+  }
+  
   runApp(const ProviderScope(child: MyApp()));
 }
 
