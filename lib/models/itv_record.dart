@@ -1,3 +1,5 @@
+import '../services/itv_processor_service.dart';
+
 /// ITVRecord - Exact model matching TRA020 Excel table columns
 class ITVRecord {
   // Column 1: Matrícula
@@ -82,22 +84,15 @@ class ITVRecord {
   }
   
   Map<String, dynamic> _calculateCae() {
-    // This will be replaced with actual CAE calculation
-    // For now, return a placeholder
+    // Use the integrated CAECalculator class
+    final results = CAECalculator.calculateAll(this);
+    
+    // Return formatted results
     return {
       'categoria': tipoVehiculo ?? 'Desconocido',
       'km_anual': km1Anio ?? 0,
-      'eligible': true,
-      'tra050': {
-        'cae_total': 0,
-        'euros_min': 0,
-        'euros_max': 0,
-      },
-      'upgrades': {
-        'cae_anual': 0,
-        'euros_min': 0,
-        'euros_max': 0,
-      }
+      'eligible': results.isNotEmpty,
+      'results': results,
     };
   }
   
