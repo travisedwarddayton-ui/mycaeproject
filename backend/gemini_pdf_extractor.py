@@ -58,9 +58,20 @@ class GeminiPDFExtractor:
         prompt = self._build_extraction_prompt()
         
         try:
+            # For bytes input, save to temporary file for Gemini upload
+            temp_file_path = None
+            if isinstance(pdf_path_or_bytes, bytes):
+                import tempfile
+                with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as temp_f:
+                    temp_f.write(pdf_bytes)
+                    temp_file_path = temp_f.name
+                upload_path = temp_file_path
+            else:
+                upload_path = pdf_path_or_bytes
+            
             # Upload PDF to Gemini
             pdf_file = genai.upload_file(
-                path=pdf_path_or_bytes if isinstance(pdf_path_or_bytes, str) else None,
+                path=upload_path,
                 mime_type="application/pdf",
                 display_name="ITV_Report"
             )
@@ -78,10 +89,29 @@ class GeminiPDFExtractor:
             extracted_data = json.loads(response.text)
             
             # Validate and normalize data
-            return self._normalize_extracted_data(extracted_data)
+            result = self._normalize_extracted_data(extracted_data)
+            
+            # Clean up temporary file if created
+            if temp_file_path:
+                import os
+                try:
+                    os.unlink(temp_file_path)
+                except:
+                    pass
+            
+            return result
             
         except Exception as e:
             print(f"❌ Gemini extraction error: {e}", file=sys.stderr)
+            
+            # Clean up temporary file if created
+            if 'temp_file_path' in locals() and temp_file_path:
+                import os
+                try:
+                    os.unlink(temp_file_path)
+                except:
+                    pass
+            
             return self._empty_result(error=str(e))
     
     def _build_extraction_prompt(self) -> str:

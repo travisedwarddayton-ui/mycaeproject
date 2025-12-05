@@ -57,9 +57,14 @@ class ProxyHandler(SimpleHTTPRequestHandler):
             # Create request
             req = urllib.request.Request(url, data=body, method=self.command)
             
-            # Copy content-type header
-            if 'Content-Type' in self.headers:
-                req.add_header('Content-Type', self.headers['Content-Type'])
+            # Copy ALL headers (not just Content-Type)
+            for header, value in self.headers.items():
+                if header.lower() not in ['host', 'connection']:
+                    req.add_header(header, value)
+            
+            print(f"🔄 Proxying: {self.command} {self.path} → {url}")
+            print(f"   Content-Type: {self.headers.get('Content-Type')}")
+            print(f"   Content-Length: {content_length}")
             
             # Send to backend
             with urllib.request.urlopen(req, timeout=60) as response:
@@ -69,7 +74,9 @@ class ProxyHandler(SimpleHTTPRequestHandler):
                 self.wfile.write(response.read())
                 
         except Exception as e:
-            print(f"❌ Proxy error: {e}")
+            print(f"❌ Proxy error for {self.path}: {e}")
+            import traceback
+            traceback.print_exc()
             self.send_error(502, f"Backend error: {str(e)}")
 
 if __name__ == '__main__':
