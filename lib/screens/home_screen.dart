@@ -369,56 +369,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          // CAE Cards
+          // CAE Cards - Always show all 3 programs
           Padding(
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                // TRA050 Card
-                if (measures?.containsKey('TRA050') == true)
-                  _buildCaeCard(
-                    title: 'TRA050',
-                    subtitle: 'Renovación Eléctrica',
-                    icon: Icons.electric_car,
-                    color: Colors.green,
-                    data: measures!['TRA050']!,
-                    numberFormat: numberFormat,
-                    isLifetime: true,
-                  ),
+                // TRA050 Card - Always show
+                _buildCaeCard(
+                  title: 'TRA050',
+                  subtitle: 'Renovación Eléctrica',
+                  icon: Icons.electric_car,
+                  color: Colors.green,
+                  data: measures?['TRA050'] ?? {'eligible': false, 'note': 'Vehículo demasiado nuevo (<1 año)'},
+                  numberFormat: numberFormat,
+                  isLifetime: true,
+                ),
                 
-                if (measures?.containsKey('TRA050') == true)
-                  const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-                // TRA020 Card
-                if (measures?.containsKey('TRA020') == true)
-                  _buildCaeCard(
-                    title: 'TRA020',
-                    subtitle: 'Telemática + Eco-conducción',
-                    icon: Icons.speed,
-                    color: Colors.blue,
-                    data: measures!['TRA020']!,
-                    numberFormat: numberFormat,
-                    isLifetime: false,
-                  ),
+                // TRA020 Card - Always show
+                _buildCaeCard(
+                  title: 'TRA020',
+                  subtitle: 'Telemática + Eco-conducción',
+                  icon: Icons.speed,
+                  color: Colors.blue,
+                  data: measures?['TRA020'] ?? {'eligible': false, 'note': 'Sin datos de ITV o kilometraje insuficiente'},
+                  numberFormat: numberFormat,
+                  isLifetime: false,
+                ),
                 
-                if (measures?.containsKey('TRA020') == true)
-                  const SizedBox(height: 16),
+                const SizedBox(height: 16),
 
-                // TRA010 Card
-                if (measures?.containsKey('TRA010') == true)
-                  _buildCaeCard(
-                    title: 'TRA010',
-                    subtitle: 'Neumáticos Alta Eficiencia',
-                    icon: Icons.circle_outlined,
-                    color: Colors.purple,
-                    data: measures!['TRA010']!,
-                    numberFormat: numberFormat,
-                    isLifetime: false,
-                  ),
-
-                // No eligible message
-                if (measures == null || measures.isEmpty)
-                  _buildNotEligibleCard(record),
+                // TRA010 Card - Always show
+                _buildCaeCard(
+                  title: 'TRA010',
+                  subtitle: 'Neumáticos Alta Eficiencia',
+                  icon: Icons.circle_outlined,
+                  color: Colors.purple,
+                  data: measures?['TRA010'] ?? {'eligible': false, 'note': 'Vehículo no es diesel'},
+                  numberFormat: numberFormat,
+                  isLifetime: false,
+                ),
 
                 const SizedBox(height: 32),
 
