@@ -409,6 +409,13 @@ class ITVProcessorService {
       periodoStr = 'Hasta $periodoFin';
     }
     
+    // Parse fechaMatriculacion if available
+    DateTime? fechaMatriculacion;
+    final fechaMatStr = data['fechaMatriculacion'] as String?;
+    if (fechaMatStr != null) {
+      fechaMatriculacion = _parseDate(fechaMatStr);
+    }
+    
     return ITVRecord(
       matricula: data['matricula'] ?? '',
       fechaPenultima: penultima?.fecha,
@@ -429,6 +436,7 @@ class ITVProcessorService {
       tipoVehiculo: data['tipoVehiculo'],
       mma: data['mma'],
       servicio: data['servicio'],
+      fechaMatriculacion: fechaMatriculacion,
       renting: rentingStr,
       arrendatario: data['arrendatario'],
       periodoArrendamiento: periodoStr,
@@ -537,5 +545,117 @@ class ITVProcessorService {
       }
     } catch (_) {}
     return null;
+  }
+}
+
+/// Integrated CAE Calculator for all TRA measures
+class CAECalculator {
+  /// Calculate all applicable CAE measures for a vehicle record
+  static Map<String, Map<String, dynamic>> calculateAll(ITVRecord record) {
+    final results = <String, Map<String, dynamic>>{};
+
+    // 1. TRA050 – Renovación (always calculate if >1 year old)
+    final tra050 = _calcTRA050(record);
+    if (tra050['eligible'] == true) {
+      results['TRA050'] = tra050;
+    }
+
+    // 2. TRA020 – Telemática + Eco-conducción
+    if (record.elegible == true && record.km1Anio != null && record.km1Anio! > 10000) {
+      final kmYear = record.km1Anio!;
+      final saving = kmYear * 0.075 * 10.5 / 1000; // 7.5% fuel saving
+      results['TRA020'] = {
+        'ficha': 'TRA020 - Telemática + Eco-conducción',
+        'cae_anual': saving.round(),
+        'eur_anual_min': (saving * 58).round(),
+        'eur_anual_max': (saving * 72).round(),
+        'notas': 'Ahorro anual del 7.5% en consumo de combustible',
+      };
+    }
+
+    // 3. TRA010 – Neumáticos alta eficiencia (diesel only)
+    final tipoLower = record.tipoVehiculo?.toLowerCase() ?? '';
+    if (tipoLower.contains('diesel') || tipoLower.contains('camión') || 
+        tipoLower.contains('autobús') || tipoLower.contains('furgoneta')) {
+      final kmYear = record.km1Anio ?? 30000;
+      final saving = kmYear * 0.045 * 10.5 / 1000; // 4.5% rolling resistance reduction
+      results['TRA010'] = {
+        'ficha': 'TRA010 - Neumáticos alta eficiencia',
+        'cae_anual': saving.round(),
+        'eur_anual_min': (saving * 58).round(),
+        'eur_anual_max': (saving * 72).round(),
+        'notas': 'Ahorro anual del 4.5% por menor resistencia a la rodadura',
+      };
+    }
+
+    return results;
+  }
+
+  /// Calculate TRA050 (Electric vehicle renovation)
+  static Map<String, dynamic> _calcTRA050(ITVRecord record) {
+    // Standard km/year by vehicle type (BOE-A-2024-23732)
+    final standardKm = {
+      'autobús': 46607,
+      'camión': 53508,
+      'tractora': 110000,
+      'furgoneta': 15815,
+      'turismo': 13073,
+    };
+
+    // Lifetime by vehicle type
+    final lifetimes = {
+      'autobús': 12,
+      'camión': 7,
+      'tractora': 7,
+      'furgoneta': 6,
+      'turismo': 8,
+    };
+
+    // Detect vehicle category
+    final tipoLower = record.tipoVehiculo?.toLowerCase() ?? 'turismo';
+    int kmYear = 13073;
+    int lifetime = 8;
+
+    if (tipoLower.contains('autobús') || tipoLower.contains('autobus')) {
+      kmYear = 46607;
+      lifetime = 12;
+    } else if (tipoLower.contains('tractora')) {
+      kmYear = 110000;
+      lifetime = 7;
+    } else if (tipoLower.contains('camión') || tipoLower.contains('camion')) {
+      kmYear = 53508;
+      lifetime = 7;
+    } else if (tipoLower.contains('furgoneta')) {
+      kmYear = 15815;
+      lifetime = 6;
+    }
+
+    // Check if vehicle is >1 year old
+    final eligible = record.fechaMatriculacion != null &&
+        DateTime.now().difference(record.fechaMatriculacion!).inDays > 365;
+
+    if (!eligible) {
+      return {
+        'eligible': false,
+        'note': 'Vehículo demasiado nuevo (<1 año)',
+      };
+    }
+
+    // Calculate CAE (simplified formula: baseline - electric)
+    // Baseline: CVA% × L × f (diesel factor 10.5 kWh/L)
+    // Electric: CVN% × L (much lower consumption)
+    // Using 19% average difference × km × diesel factor × lifetime × factors
+    final cae = (kmYear / 100.0) * 19.0 * 10.5 * lifetime * 0.95 * 1.1; // Addition + permanence
+
+    return {
+      'eligible': true,
+      'ficha': 'TRA050 - Renovación con vehículo eléctrico puro',
+      'standard_km_year': kmYear,
+      'lifetime': lifetime,
+      'cae_total': cae.round(),
+      'eur_min': (cae * 58).round(),
+      'eur_max': (cae * 72).round(),
+      'notas': 'Km estándar: $kmYear km/año | Vida útil: $lifetime años',
+    };
   }
 }

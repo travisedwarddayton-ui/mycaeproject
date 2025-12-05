@@ -1,28 +1,26 @@
 import '../models/itv_record.dart';
-import 'cae_calculator.dart';
+import 'itv_processor_service.dart';
 
 /// Helper class to calculate CAE for ITVRecords
 class CaeCalculatorHelper {
-  /// Calculate CAE values for an ITVRecord
+  /// Calculate CAE values for an ITVRecord using integrated calculator
   static Map<String, dynamic> calculateForRecord(ITVRecord record) {
-    // Check if we have the required data
-    if (record.tipoVehiculo == null || record.km1Anio == null) {
-      return {
-        'eligible': false,
-        'error': 'Datos insuficientes (tipo vehículo o km/año faltantes)',
-      };
-    }
-    
     try {
-      // Use the CAE calculator
-      final result = CaeCalculator.calculateFromDgt(
-        tipoVehiculo: record.tipoVehiculo!,
-        servicio: record.servicio,
-        masaMaxima: record.mma,
-        annualKmActual: record.km1Anio!.toDouble(),
-      );
+      // Use the integrated CAE calculator
+      final results = CAECalculator.calculateAll(record);
       
-      return result;
+      if (results.isEmpty) {
+        return {
+          'eligible': false,
+          'error': 'No hay medidas CAE aplicables para este vehículo',
+        };
+      }
+      
+      return {
+        'eligible': true,
+        'measures': results,
+        'total_measures': results.length,
+      };
     } catch (e) {
       return {
         'eligible': false,
@@ -39,26 +37,40 @@ class CaeCalculatorHelper {
       return cae['error'] ?? 'No elegible';
     }
     
-    final renovacion = cae['renovacion_electrica'];
-    final mejoras = cae['solo_mejoras'];
+    final measures = cae['measures'] as Map<String, Map<String, dynamic>>?;
+    if (measures == null || measures.isEmpty) {
+      return 'No hay medidas CAE aplicables';
+    }
     
     final buffer = StringBuffer();
     
-    // Renovación eléctrica (TRA050)
-    if (renovacion != null && renovacion['elegible'] == true) {
-      buffer.writeln('🔋 Renovación Eléctrica:');
-      buffer.writeln('   CAE Total: ${_formatNumber(renovacion['cae_total'])} CAEs');
-      buffer.writeln('   Valor: €${_formatNumber(renovacion['euros_min'])} - €${_formatNumber(renovacion['euros_max'])}');
-      buffer.writeln('   ${renovacion['ficha']}');
+    // TRA050 - Renovación eléctrica
+    if (measures.containsKey('TRA050')) {
+      final tra050 = measures['TRA050']!;
+      buffer.writeln('🔋 TRA050 - Renovación Eléctrica:');
+      buffer.writeln('   CAE Total: ${_formatNumber(tra050['cae_total'])} CAEs');
+      buffer.writeln('   Valor: €${_formatNumber(tra050['eur_min'])} - €${_formatNumber(tra050['eur_max'])}');
+      buffer.writeln('   ${tra050['notas']}');
       buffer.writeln();
     }
     
-    // Solo mejoras (TRA010 + TRA020)
-    if (mejoras != null) {
-      buffer.writeln('⚙️ Solo Mejoras (sin achatarrar):');
-      buffer.writeln('   CAE Anual: ${_formatNumber(mejoras['cae_anual'])} CAEs/año');
-      buffer.writeln('   Valor Anual: €${_formatNumber(mejoras['euros_anual_min'])} - €${_formatNumber(mejoras['euros_anual_max'])}');
-      buffer.writeln('   ${mejoras['ficha']}');
+    // TRA020 - Telemática + Eco-conducción
+    if (measures.containsKey('TRA020')) {
+      final tra020 = measures['TRA020']!;
+      buffer.writeln('📡 TRA020 - Telemática + Eco-conducción:');
+      buffer.writeln('   CAE Anual: ${_formatNumber(tra020['cae_anual'])} CAEs/año');
+      buffer.writeln('   Valor Anual: €${_formatNumber(tra020['eur_anual_min'])} - €${_formatNumber(tra020['eur_anual_max'])}');
+      buffer.writeln('   ${tra020['notas']}');
+      buffer.writeln();
+    }
+    
+    // TRA010 - Neumáticos
+    if (measures.containsKey('TRA010')) {
+      final tra010 = measures['TRA010']!;
+      buffer.writeln('🛞 TRA010 - Neumáticos alta eficiencia:');
+      buffer.writeln('   CAE Anual: ${_formatNumber(tra010['cae_anual'])} CAEs/año');
+      buffer.writeln('   Valor Anual: €${_formatNumber(tra010['eur_anual_min'])} - €${_formatNumber(tra010['eur_anual_max'])}');
+      buffer.writeln('   ${tra010['notas']}');
     }
     
     return buffer.toString().trim();
@@ -72,12 +84,29 @@ class CaeCalculatorHelper {
       return 'N/A';
     }
     
-    final renovacion = cae['renovacion_electrica'];
-    if (renovacion != null && renovacion['elegible'] == true) {
-      final caeTotal = renovacion['cae_total'];
-      final euroMin = renovacion['euros_min'];
-      final euroMax = renovacion['euros_max'];
+    final measures = cae['measures'] as Map<String, Map<String, dynamic>>?;
+    if (measures == null || measures.isEmpty) {
+      return 'N/A';
+    }
+    
+    // Prefer TRA050 for display
+    if (measures.containsKey('TRA050')) {
+      final tra050 = measures['TRA050']!;
+      final caeTotal = tra050['cae_total'];
+      final euroMin = tra050['eur_min'];
+      final euroMax = tra050['eur_max'];
       return '${_formatNumber(caeTotal)} CAEs\n(€${_formatNumber(euroMin)}-${_formatNumber(euroMax)})';
+    }
+    
+    // Otherwise show annual from TRA020 or TRA010
+    if (measures.containsKey('TRA020')) {
+      final tra020 = measures['TRA020']!;
+      return '${_formatNumber(tra020['cae_anual'])} CAEs/año';
+    }
+    
+    if (measures.containsKey('TRA010')) {
+      final tra010 = measures['TRA010']!;
+      return '${_formatNumber(tra010['cae_anual'])} CAEs/año';
     }
     
     return 'N/A';

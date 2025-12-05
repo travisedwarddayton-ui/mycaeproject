@@ -701,50 +701,84 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ]);
     }
     
-    final categoria = caeData['categoria_detectada'] ?? 'Desconocido';
-    final renovacion = caeData['renovacion_electrica'];
-    final mejoras = caeData['solo_mejoras'];
-    final source = caeData['source'] ?? '';
+    final measures = caeData['measures'] as Map<String, Map<String, dynamic>>?;
+    if (measures == null || measures.isEmpty) {
+      return _buildDetailSection('💰 Cálculo CAE (Certificados de Ahorro Energético)', [
+        _buildDetailRow('Estado', 'No hay medidas CAE aplicables',
+          valueColor: Colors.orange.shade700),
+      ]);
+    }
     
-    return _buildDetailSection('💰 Cálculo CAE (Certificados de Ahorro Energético)', [
-      _buildDetailRow('Categoría Detectada', categoria, bold: true),
-      _buildDetailRow('km Anuales (km/año)', 
+    final widgets = <Widget>[
+      _buildDetailRow('Tipo de Vehículo', record.tipoVehiculo ?? 'Desconocido', bold: true),
+      _buildDetailRow('km Anuales', 
         record.km1Anio != null ? '${numberFormat.format(record.km1Anio)} km/año' : 'N/A'),
       const SizedBox(height: 8),
-      
-      // Renovación eléctrica (TRA050)
-      if (renovacion != null && renovacion['elegible'] == true) ...[
+    ];
+    
+    // TRA050 - Renovación eléctrica
+    if (measures.containsKey('TRA050')) {
+      final tra050 = measures['TRA050']!;
+      widgets.addAll([
         const Divider(height: 24),
-        _buildDetailRow('🔋 RENOVACIÓN ELÉCTRICA (TRA050)', '', bold: true, 
+        _buildDetailRow('🔋 TRA050 - RENOVACIÓN ELÉCTRICA', '', bold: true, 
           valueColor: Colors.green.shade900),
-        _buildDetailRow('Ficha', renovacion['ficha'] ?? ''),
-        _buildDetailRow('CAE Total', 
-          '${numberFormat.format(renovacion['cae_total'] ?? 0)} CAEs',
+        _buildDetailRow('Ficha', tra050['ficha'] ?? ''),
+        _buildDetailRow('CAE Total (Vida útil)', 
+          '${numberFormat.format(tra050['cae_total'] ?? 0)} CAEs',
           bold: true),
         _buildDetailRow('Valor Mercado', 
-          '€${numberFormat.format(renovacion['euros_min'] ?? 0)} - €${numberFormat.format(renovacion['euros_max'] ?? 0)}',
+          '€${numberFormat.format(tra050['eur_min'] ?? 0)} - €${numberFormat.format(tra050['eur_max'] ?? 0)}',
           valueColor: Colors.green.shade700,
           bold: true),
-        _buildDetailRow('Notas', renovacion['notas'] ?? ''),
-      ],
-      
-      // Solo mejoras (TRA010 + TRA020)
-      if (mejoras != null) ...[
+        _buildDetailRow('Detalles', tra050['notas'] ?? ''),
+      ]);
+    }
+    
+    // TRA020 - Telemática + Eco-conducción
+    if (measures.containsKey('TRA020')) {
+      final tra020 = measures['TRA020']!;
+      widgets.addAll([
         const Divider(height: 24),
-        _buildDetailRow('⚙️ SOLO MEJORAS (sin achatarrar)', '', bold: true,
+        _buildDetailRow('📡 TRA020 - TELEMÁTICA + ECO-CONDUCCIÓN', '', bold: true,
           valueColor: Colors.blue.shade900),
-        _buildDetailRow('Ficha', mejoras['ficha'] ?? ''),
+        _buildDetailRow('Ficha', tra020['ficha'] ?? ''),
         _buildDetailRow('CAE Anual', 
-          '${numberFormat.format(mejoras['cae_anual'] ?? 0)} CAEs/año',
+          '${numberFormat.format(tra020['cae_anual'] ?? 0)} CAEs/año',
           bold: true),
         _buildDetailRow('Valor Anual', 
-          '€${numberFormat.format(mejoras['euros_anual_min'] ?? 0)} - €${numberFormat.format(mejoras['euros_anual_max'] ?? 0)}',
+          '€${numberFormat.format(tra020['eur_anual_min'] ?? 0)} - €${numberFormat.format(tra020['eur_anual_max'] ?? 0)}',
           valueColor: Colors.blue.shade700,
           bold: true),
-      ],
-      
+        _buildDetailRow('Detalles', tra020['notas'] ?? ''),
+      ]);
+    }
+    
+    // TRA010 - Neumáticos alta eficiencia
+    if (measures.containsKey('TRA010')) {
+      final tra010 = measures['TRA010']!;
+      widgets.addAll([
+        const Divider(height: 24),
+        _buildDetailRow('🛞 TRA010 - NEUMÁTICOS ALTA EFICIENCIA', '', bold: true,
+          valueColor: Colors.purple.shade900),
+        _buildDetailRow('Ficha', tra010['ficha'] ?? ''),
+        _buildDetailRow('CAE Anual', 
+          '${numberFormat.format(tra010['cae_anual'] ?? 0)} CAEs/año',
+          bold: true),
+        _buildDetailRow('Valor Anual', 
+          '€${numberFormat.format(tra010['eur_anual_min'] ?? 0)} - €${numberFormat.format(tra010['eur_anual_max'] ?? 0)}',
+          valueColor: Colors.purple.shade700,
+          bold: true),
+        _buildDetailRow('Detalles', tra010['notas'] ?? ''),
+      ]);
+    }
+    
+    widgets.addAll([
       const Divider(height: 24),
-      _buildDetailRow('Fuente', source, valueColor: Colors.grey.shade600),
+      _buildDetailRow('Fuente', 'BOE-A-2024-23732 | Precio CAE: €58-€72 (dic 2025)', 
+        valueColor: Colors.grey.shade600),
     ]);
+    
+    return _buildDetailSection('💰 Cálculo CAE (Certificados de Ahorro Energético)', widgets);
   }
 }

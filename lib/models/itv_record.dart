@@ -45,6 +45,7 @@ class ITVRecord {
   final String? tipoVehiculo;
   final int? mma;
   final String? servicio;
+  final DateTime? fechaMatriculacion;
   final String? renting;
   final String? arrendatario;
   final String? periodoArrendamiento;
@@ -120,6 +121,7 @@ class ITVRecord {
     this.tipoVehiculo,
     this.mma,
     this.servicio,
+    this.fechaMatriculacion,
     this.renting,
     this.arrendatario,
     this.periodoArrendamiento,
@@ -148,6 +150,7 @@ class ITVRecord {
     String? tipoVehiculo,
     int? mma,
     String? servicio,
+    DateTime? fechaMatriculacion,
     String? renting,
     String? arrendatario,
     String? periodoArrendamiento,
@@ -175,6 +178,7 @@ class ITVRecord {
       tipoVehiculo: tipoVehiculo ?? this.tipoVehiculo,
       mma: mma ?? this.mma,
       servicio: servicio ?? this.servicio,
+      fechaMatriculacion: fechaMatriculacion ?? this.fechaMatriculacion,
       renting: renting ?? this.renting,
       arrendatario: arrendatario ?? this.arrendatario,
       periodoArrendamiento: periodoArrendamiento ?? this.periodoArrendamiento,
