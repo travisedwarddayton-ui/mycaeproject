@@ -41,8 +41,13 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def proxy_request(self):
         """Proxy API requests to backend"""
         try:
-            # Strip /api prefix before forwarding to backend
-            backend_path = self.path.replace('/api', '', 1)
+            # Forward path as-is to backend (backend expects /api/extract-pdf)
+            # Special case: /api/health → /health
+            if self.path == '/api/health':
+                backend_path = '/health'
+            else:
+                backend_path = self.path
+            
             url = f"{BACKEND_URL}{backend_path}"
             
             # Get request body for POST
