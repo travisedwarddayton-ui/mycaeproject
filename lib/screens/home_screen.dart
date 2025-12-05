@@ -382,7 +382,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   color: Colors.green,
                   data: measures?['TRA050'] ?? {'eligible': false, 'note': 'Vehículo demasiado nuevo (<1 año)'},
                   numberFormat: numberFormat,
-                  isLifetime: true,
+                  isLifetime: false, // Display annual values, not lifetime total
                 ),
                 
                 const SizedBox(height: 16),

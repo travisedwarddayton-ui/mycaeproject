@@ -672,14 +672,19 @@ class CAECalculator {
     }
 
     // BOE-A-2024-23732 Formula:
-    // Annual CAE = (CVA × f - CVN) × L / 100
+    // Annual Energy Saved (kWh) = (CVA × f - CVN) × L / 100
+    // Annual CAE = Energy Saved / 30  (1 CAE = ~30 kWh per BOE methodology)
     // where f = 10 kWh/L (diesel energy conversion factor)
     const f = 10.0; // kWh/L
+    const kWhPerCAE = 30.0; // 1 CAE represents ~30 kWh saved
     const additionality = 0.95; // 95% additionality factor
     const permanence = 1.1; // 10% permanence bonus
 
-    // Calculate annual CAE
-    final annualCAE = ((cva * f) - cvn) * kmYear / 100.0;
+    // Calculate annual energy savings (kWh/year)
+    final annualEnergySaved = ((cva * f) - cvn) * kmYear / 100.0;
+    
+    // Convert to CAE units (1 CAE = 30 kWh)
+    final annualCAE = annualEnergySaved / kWhPerCAE;
     
     // Total lifetime CAE with factors
     final totalCAE = annualCAE * lifetime * additionality * permanence;
@@ -691,6 +696,8 @@ class CAECalculator {
       'lifetime': lifetime,
       'cae_anual': annualCAE.round(),
       'cae_total': totalCAE.round(),
+      'eur_anual_min': (annualCAE * 58).round(),
+      'eur_anual_max': (annualCAE * 72).round(),
       'eur_min': (totalCAE * 58).round(),
       'eur_max': (totalCAE * 72).round(),
       'notas': 'Km estándar: $kmYear km/año | Vida útil: $lifetime años | CVA: $cva L/100km | CVN: $cvn kWh/100km',

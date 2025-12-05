@@ -48,8 +48,8 @@ class CaeCalculatorHelper {
     if (measures.containsKey('TRA050')) {
       final tra050 = measures['TRA050']!;
       buffer.writeln('🔋 TRA050 - Renovación Eléctrica:');
-      buffer.writeln('   CAE Total: ${_formatNumber(tra050['cae_total'])} CAEs');
-      buffer.writeln('   Valor: €${_formatNumber(tra050['eur_min'])} - €${_formatNumber(tra050['eur_max'])}');
+      buffer.writeln('   CAE Anual: ${_formatNumber(tra050['cae_anual'])} CAEs/año');
+      buffer.writeln('   Valor Anual: €${_formatNumber(tra050['eur_anual_min'])} - €${_formatNumber(tra050['eur_anual_max'])}');
       buffer.writeln('   ${tra050['notas']}');
       buffer.writeln();
     }
@@ -92,10 +92,10 @@ class CaeCalculatorHelper {
     // Prefer TRA050 for display
     if (measures.containsKey('TRA050')) {
       final tra050 = measures['TRA050']!;
-      final caeTotal = tra050['cae_total'];
-      final euroMin = tra050['eur_min'];
-      final euroMax = tra050['eur_max'];
-      return '${_formatNumber(caeTotal)} CAEs\n(€${_formatNumber(euroMin)}-${_formatNumber(euroMax)})';
+      final caeAnual = tra050['cae_anual'];
+      final euroMin = tra050['eur_anual_min'];
+      final euroMax = tra050['eur_anual_max'];
+      return '${_formatNumber(caeAnual)} CAEs/año\n(€${_formatNumber(euroMin)}-${_formatNumber(euroMax)})';
     }
     
     // Otherwise show annual from TRA020 or TRA010
