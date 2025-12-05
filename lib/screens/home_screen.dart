@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../models/itv_record.dart';
 import '../services/itv_processor_service.dart';
 import '../services/cae_calculator_helper.dart';
+import '../widgets/euro_loading_indicator.dart';
 import 'auth_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -196,8 +197,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             _isProcessing
                 ? Column(
                     children: [
-                      CircularProgressIndicator(
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.blue.shade600),
+                      EuroLoadingIndicatorLarge(
+                        color: Colors.green.shade600,
                       ),
                       const SizedBox(height: 16),
                       Text(

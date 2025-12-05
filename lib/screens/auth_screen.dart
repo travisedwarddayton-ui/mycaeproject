@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/euro_loading_indicator.dart';
 
 /// Authentication screen for user sign-up
 /// Appears when user clicks "Reclamar Mi Dinero" button
@@ -364,13 +365,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   elevation: 0,
                 ),
                 child: _isLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
+                    ? const EuroLoadingIndicatorSmall(
+                        color: Colors.white,
                       )
                     : const Text(
                         'Crear Cuenta',
