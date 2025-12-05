@@ -428,6 +428,7 @@ class ITVProcessorService {
       modelo: data['modelo'],
       tipoVehiculo: data['tipoVehiculo'],
       mma: data['mma'],
+      servicio: data['servicio'],
       renting: rentingStr,
       arrendatario: data['arrendatario'],
       periodoArrendamiento: periodoStr,

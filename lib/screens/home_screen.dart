@@ -9,6 +9,7 @@ import '../models/itv_record.dart';
 import '../services/itv_processor_service.dart';
 import '../services/excel_export_service.dart';
 import '../services/pdf_report_service.dart';
+import '../services/cae_calculator_helper.dart';
 import '../providers/records_provider.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -562,6 +563,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           bold: true),
                         _buildDetailRow('Comentarios', record.comentarios.isNotEmpty ? record.comentarios : 'Sin comentarios'),
                       ]),
+                      const Divider(height: 32, thickness: 2),
+                      _buildCaeSection(record, numberFormat),
                       if (record.inspecciones.isNotEmpty) ...[
                         const Divider(height: 32, thickness: 2),
                         _buildDetailSection('Historial completo de ITVs (${record.inspecciones.length} registros)', []),
@@ -684,5 +687,64 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildCaeSection(ITVRecord record, NumberFormat numberFormat) {
+    final caeData = CaeCalculatorHelper.calculateForRecord(record);
+    
+    if (caeData['eligible'] == false) {
+      return _buildDetailSection('💰 Cálculo CAE (Certificados de Ahorro Energético)', [
+        _buildDetailRow('Estado', 
+          caeData['error'] ?? 'No elegible para cálculo CAE',
+          valueColor: Colors.orange.shade700,
+        ),
+      ]);
+    }
+    
+    final categoria = caeData['categoria_detectada'] ?? 'Desconocido';
+    final renovacion = caeData['renovacion_electrica'];
+    final mejoras = caeData['solo_mejoras'];
+    final source = caeData['source'] ?? '';
+    
+    return _buildDetailSection('💰 Cálculo CAE (Certificados de Ahorro Energético)', [
+      _buildDetailRow('Categoría Detectada', categoria, bold: true),
+      _buildDetailRow('km Anuales (km/año)', 
+        record.km1Anio != null ? '${numberFormat.format(record.km1Anio)} km/año' : 'N/A'),
+      const SizedBox(height: 8),
+      
+      // Renovación eléctrica (TRA050)
+      if (renovacion != null && renovacion['elegible'] == true) ...[
+        const Divider(height: 24),
+        _buildDetailRow('🔋 RENOVACIÓN ELÉCTRICA (TRA050)', '', bold: true, 
+          valueColor: Colors.green.shade900),
+        _buildDetailRow('Ficha', renovacion['ficha'] ?? ''),
+        _buildDetailRow('CAE Total', 
+          '${numberFormat.format(renovacion['cae_total'] ?? 0)} CAEs',
+          bold: true),
+        _buildDetailRow('Valor Mercado', 
+          '€${numberFormat.format(renovacion['euros_min'] ?? 0)} - €${numberFormat.format(renovacion['euros_max'] ?? 0)}',
+          valueColor: Colors.green.shade700,
+          bold: true),
+        _buildDetailRow('Notas', renovacion['notas'] ?? ''),
+      ],
+      
+      // Solo mejoras (TRA010 + TRA020)
+      if (mejoras != null) ...[
+        const Divider(height: 24),
+        _buildDetailRow('⚙️ SOLO MEJORAS (sin achatarrar)', '', bold: true,
+          valueColor: Colors.blue.shade900),
+        _buildDetailRow('Ficha', mejoras['ficha'] ?? ''),
+        _buildDetailRow('CAE Anual', 
+          '${numberFormat.format(mejoras['cae_anual'] ?? 0)} CAEs/año',
+          bold: true),
+        _buildDetailRow('Valor Anual', 
+          '€${numberFormat.format(mejoras['euros_anual_min'] ?? 0)} - €${numberFormat.format(mejoras['euros_anual_max'] ?? 0)}',
+          valueColor: Colors.blue.shade700,
+          bold: true),
+      ],
+      
+      const Divider(height: 24),
+      _buildDetailRow('Fuente', source, valueColor: Colors.grey.shade600),
+    ]);
   }
 }

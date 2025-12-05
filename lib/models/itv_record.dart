@@ -44,12 +44,61 @@ class ITVRecord {
   final String? modelo;
   final String? tipoVehiculo;
   final int? mma;
+  final String? servicio;
   final String? renting;
   final String? arrendatario;
   final String? periodoArrendamiento;
   final List<Map<String, dynamic>> historialTitulares;
   final List<Map<String, dynamic>> bajas;
   final List<InspeccionITV> inspecciones;
+  
+  // CAE calculation fields
+  Map<String, dynamic>? _caeCalculation;
+  
+  // Calculate CAE values based on vehicle data
+  Map<String, dynamic> get caeCalculation {
+    if (_caeCalculation != null) return _caeCalculation!;
+    
+    // Only calculate if we have the required data
+    if (tipoVehiculo == null || km1Anio == null) {
+      return {
+        'eligible': false,
+        'error': 'Datos insuficientes para cálculo CAE',
+      };
+    }
+    
+    try {
+      // Import calculator dynamically to avoid circular dependencies
+      final calculator = _calculateCae();
+      _caeCalculation = calculator;
+      return calculator;
+    } catch (e) {
+      return {
+        'eligible': false,
+        'error': 'Error en cálculo CAE: $e',
+      };
+    }
+  }
+  
+  Map<String, dynamic> _calculateCae() {
+    // This will be replaced with actual CAE calculation
+    // For now, return a placeholder
+    return {
+      'categoria': tipoVehiculo ?? 'Desconocido',
+      'km_anual': km1Anio ?? 0,
+      'eligible': true,
+      'tra050': {
+        'cae_total': 0,
+        'euros_min': 0,
+        'euros_max': 0,
+      },
+      'upgrades': {
+        'cae_anual': 0,
+        'euros_min': 0,
+        'euros_max': 0,
+      }
+    };
+  }
   
   ITVRecord({
     required this.matricula,
@@ -70,6 +119,7 @@ class ITVRecord {
     this.modelo,
     this.tipoVehiculo,
     this.mma,
+    this.servicio,
     this.renting,
     this.arrendatario,
     this.periodoArrendamiento,
@@ -97,6 +147,7 @@ class ITVRecord {
     String? modelo,
     String? tipoVehiculo,
     int? mma,
+    String? servicio,
     String? renting,
     String? arrendatario,
     String? periodoArrendamiento,
@@ -123,6 +174,7 @@ class ITVRecord {
       modelo: modelo ?? this.modelo,
       tipoVehiculo: tipoVehiculo ?? this.tipoVehiculo,
       mma: mma ?? this.mma,
+      servicio: servicio ?? this.servicio,
       renting: renting ?? this.renting,
       arrendatario: arrendatario ?? this.arrendatario,
       periodoArrendamiento: periodoArrendamiento ?? this.periodoArrendamiento,
