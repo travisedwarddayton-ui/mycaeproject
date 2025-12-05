@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 /// Firebase service for storing lead data
 /// Stores account information and CAE evaluation results in a single document
@@ -12,6 +13,14 @@ class FirebaseService {
   /// Static method to save lead data (convenience method)
   static Future<String> saveLead(Map<String, dynamic> leadData) async {
     try {
+      // Check if Firebase is initialized
+      if (Firebase.apps.isEmpty) {
+        throw Exception(
+          'Firebase no está configurado. '
+          'Por favor contacte al administrador para habilitar el almacenamiento de datos.'
+        );
+      }
+      
       final firestore = FirebaseFirestore.instance;
       
       // Ensure timestamp is set
@@ -29,7 +38,7 @@ class FirebaseService {
       
       return docRef.id;
     } catch (e) {
-      throw Exception('Error saving lead to Firebase: $e');
+      throw Exception('Error al guardar en Firebase: $e');
     }
   }
 

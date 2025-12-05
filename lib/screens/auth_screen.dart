@@ -103,11 +103,22 @@ class _AuthScreenState extends State<AuthScreen> {
           _isLoading = false;
         });
 
+        // Extract user-friendly error message
+        String errorMessage = 'Error al guardar los datos';
+        if (e.toString().contains('Firebase no está configurado')) {
+          errorMessage = 'Sistema temporalmente no disponible. Por favor, inténtelo más tarde o contacte con nosotros directamente.';
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error al guardar los datos: $e'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 5),
+            content: Text(errorMessage),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: 'Cerrar',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
           ),
         );
       }
@@ -184,11 +195,22 @@ class _AuthScreenState extends State<AuthScreen> {
           _isLoading = false;
         });
 
+        // Extract user-friendly error message
+        String errorMessage = 'Error al autenticar con Google';
+        if (e.toString().contains('Firebase no está configurado')) {
+          errorMessage = 'Sistema temporalmente no disponible. Por favor, inténtelo más tarde o contacte con nosotros directamente.';
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error al autenticar con Google: $e'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 5),
+            content: Text(errorMessage),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: 'Cerrar',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
           ),
         );
       }
