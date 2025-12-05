@@ -230,40 +230,123 @@ class _AuthScreenState extends State<AuthScreen> {
 
               const SizedBox(height: 20),
 
-              // Terms and Conditions Checkbox
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Checkbox(
-                    value: _agreedToTerms,
-                    onChanged: (value) {
-                      setState(() {
-                        _agreedToTerms = value ?? false;
-                      });
-                    },
-                    activeColor: Colors.green,
-                  ),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _agreedToTerms = !_agreedToTerms;
-                        });
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.only(top: 12),
-                        child: Text(
-                          'Acepto los términos y condiciones y la política de privacidad',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.black87,
-                            height: 1.4,
+              // GDPR Compliance - Terms and Conditions Checkbox
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.blue[50],
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.blue[200]!),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Checkbox(
+                          value: _agreedToTerms,
+                          onChanged: (value) {
+                            setState(() {
+                              _agreedToTerms = value ?? false;
+                            });
+                          },
+                          activeColor: Colors.green,
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _agreedToTerms = !_agreedToTerms;
+                              });
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: RichText(
+                                text: TextSpan(
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    color: Colors.black87,
+                                    height: 1.5,
+                                  ),
+                                  children: [
+                                    const TextSpan(
+                                      text: 'Acepto el procesamiento de mis datos personales de acuerdo con el ',
+                                    ),
+                                    TextSpan(
+                                      text: 'RGPD (Reglamento General de Protección de Datos)',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.blue[900],
+                                      ),
+                                    ),
+                                    const TextSpan(
+                                      text: ' y los ',
+                                    ),
+                                    TextSpan(
+                                      text: 'términos y condiciones',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        decoration: TextDecoration.underline,
+                                        color: Colors.blue[900],
+                                      ),
+                                    ),
+                                    const TextSpan(
+                                      text: '.',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    // GDPR Rights Information
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(Icons.shield_outlined, size: 18, color: Colors.blue[700]),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Sus derechos RGPD:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  color: Colors.blue[900],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          _buildGdprRight('Acceso a sus datos personales'),
+                          _buildGdprRight('Rectificación de datos incorrectos'),
+                          _buildGdprRight('Supresión ("derecho al olvido")'),
+                          _buildGdprRight('Portabilidad de datos'),
+                          _buildGdprRight('Oposición al procesamiento'),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Puede ejercer estos derechos contactando: privacy@cae-express.es',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey[700],
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
 
               const SizedBox(height: 24),
@@ -300,26 +383,45 @@ class _AuthScreenState extends State<AuthScreen> {
 
               const SizedBox(height: 16),
 
-              // Privacy Notice
+              // Enhanced Privacy Notice (GDPR Compliant)
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.blue[50],
+                  color: Colors.green[50],
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.green[200]!),
                 ),
-                child: Row(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: Colors.blue[700], size: 20),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Sus datos están protegidos y solo se utilizarán para procesar su solicitud de CAE.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.blue[900],
-                          height: 1.4,
+                    Row(
+                      children: [
+                        Icon(Icons.lock_outline, color: Colors.green[700], size: 22),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Protección de Datos RGPD',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.green[900],
+                            ),
+                          ),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _buildPrivacyPoint('Sus datos están cifrados y almacenados de forma segura'),
+                    _buildPrivacyPoint('Solo se utilizarán para procesar su solicitud de CAE'),
+                    _buildPrivacyPoint('No compartimos sus datos con terceros sin consentimiento'),
+                    _buildPrivacyPoint('Puede solicitar la eliminación de sus datos en cualquier momento'),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Base legal: Consentimiento explícito (Art. 6.1.a RGPD)',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey[700],
+                        fontStyle: FontStyle.italic,
                       ),
                     ),
                   ],
@@ -393,6 +495,50 @@ class _AuthScreenState extends State<AuthScreen> {
           horizontal: 16,
           vertical: 18,
         ),
+      ),
+    );
+  }
+
+  Widget _buildGdprRight(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Icon(Icons.check_circle, size: 14, color: Colors.green[600]),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 11,
+                color: Colors.grey[800],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPrivacyPoint(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.check_circle, size: 16, color: Colors.green[600]),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                color: Colors.grey[800],
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
