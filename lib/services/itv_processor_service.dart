@@ -592,8 +592,10 @@ class CAECalculator {
   }
 
   /// Calculate TRA050 (Electric vehicle renovation)
+  /// Formula: Annual CAE = (CVA - CVN) × L / 100
+  /// Total CAE = Annual CAE × lifetime × additionality × permanence
   static Map<String, dynamic> _calcTRA050(ITVRecord record) {
-    // Standard km/year by vehicle type (BOE-A-2024-23732)
+    // BOE-A-2024-23732 Anexo III - Standard km/year by vehicle type
     final standardKm = {
       'autobús': 46607,
       'camión': 53508,
@@ -602,7 +604,7 @@ class CAECalculator {
       'turismo': 13073,
     };
 
-    // Lifetime by vehicle type
+    // Lifetime by vehicle type (years)
     final lifetimes = {
       'autobús': 12,
       'camión': 7,
@@ -611,23 +613,51 @@ class CAECalculator {
       'turismo': 8,
     };
 
+    // CVA (diesel consumption L/100km) by vehicle type
+    final cvaValues = {
+      'autobús': 22.54,
+      'camión': 25.59,
+      'tractora': 32.0,
+      'furgoneta': 6.515,
+      'turismo': 5.5,
+    };
+
+    // CVN (electric consumption kWh/100km) by vehicle type
+    final cvnValues = {
+      'autobús': 116.0,
+      'camión': 150.0,
+      'tractora': 180.0,
+      'furgoneta': 20.84,
+      'turismo': 18.0,
+    };
+
     // Detect vehicle category
     final tipoLower = record.tipoVehiculo?.toLowerCase() ?? 'turismo';
     int kmYear = 13073;
     int lifetime = 8;
+    double cva = 5.5;
+    double cvn = 18.0;
 
     if (tipoLower.contains('autobús') || tipoLower.contains('autobus')) {
       kmYear = 46607;
       lifetime = 12;
+      cva = 22.54;
+      cvn = 116.0;
     } else if (tipoLower.contains('tractora')) {
       kmYear = 110000;
       lifetime = 7;
+      cva = 32.0;
+      cvn = 180.0;
     } else if (tipoLower.contains('camión') || tipoLower.contains('camion')) {
       kmYear = 53508;
       lifetime = 7;
+      cva = 25.59;
+      cvn = 150.0;
     } else if (tipoLower.contains('furgoneta')) {
       kmYear = 15815;
       lifetime = 6;
+      cva = 6.515;
+      cvn = 20.84;
     }
 
     // Check if vehicle is >1 year old
@@ -641,21 +671,29 @@ class CAECalculator {
       };
     }
 
-    // Calculate CAE (simplified formula: baseline - electric)
-    // Baseline: CVA% × L × f (diesel factor 10.5 kWh/L)
-    // Electric: CVN% × L (much lower consumption)
-    // Using 19% average difference × km × diesel factor × lifetime × factors
-    final cae = (kmYear / 100.0) * 19.0 * 10.5 * lifetime * 0.95 * 1.1; // Addition + permanence
+    // BOE-A-2024-23732 Formula:
+    // Annual CAE = (CVA × f - CVN) × L / 100
+    // where f = 10 kWh/L (diesel energy conversion factor)
+    const f = 10.0; // kWh/L
+    const additionality = 0.95; // 95% additionality factor
+    const permanence = 1.1; // 10% permanence bonus
+
+    // Calculate annual CAE
+    final annualCAE = ((cva * f) - cvn) * kmYear / 100.0;
+    
+    // Total lifetime CAE with factors
+    final totalCAE = annualCAE * lifetime * additionality * permanence;
 
     return {
       'eligible': true,
       'ficha': 'TRA050 - Renovación con vehículo eléctrico puro',
       'standard_km_year': kmYear,
       'lifetime': lifetime,
-      'cae_total': cae.round(),
-      'eur_min': (cae * 58).round(),
-      'eur_max': (cae * 72).round(),
-      'notas': 'Km estándar: $kmYear km/año | Vida útil: $lifetime años',
+      'cae_anual': annualCAE.round(),
+      'cae_total': totalCAE.round(),
+      'eur_min': (totalCAE * 58).round(),
+      'eur_max': (totalCAE * 72).round(),
+      'notas': 'Km estándar: $kmYear km/año | Vida útil: $lifetime años | CVA: $cva L/100km | CVN: $cvn kWh/100km',
     };
   }
 }
