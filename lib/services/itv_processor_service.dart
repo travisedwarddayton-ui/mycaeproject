@@ -226,10 +226,14 @@ class ITVProcessorService {
     }
     
     // STEP 4: Select two valid ITV registers
+    // Sort inspections by date (oldest first) for chronological processing
+    final sortedInspecciones = List<InspeccionITV>.from(inspecciones)
+      ..sort((a, b) => a.fecha.compareTo(b.fecha));
+    
     final List<InspeccionITV> validInspections = [];
     
     int? lastKm;
-    for (final insp in inspecciones) {
+    for (final insp in sortedInspecciones) {
       // Skip DESFAVORABLE or NEGATIVA
       if (insp.resultado == 'DESFAVORABLE' || insp.resultado == 'NEGATIVA') {
         continue;
@@ -250,9 +254,9 @@ class ITVProcessorService {
       return _buildRecord(data, comentarios, elegible, null, null);
     }
     
-    // Take last two valid inspections
-    final InspeccionITV ultima = validInspections[0];
-    final InspeccionITV penultima = validInspections[1];
+    // Take last two valid inspections (now in chronological order, so take from end)
+    final InspeccionITV penultima = validInspections[validInspections.length - 2];
+    final InspeccionITV ultima = validInspections[validInspections.length - 1];
     
     // STEP 5: Calculations
     final int diasEntre = ultima.fecha.difference(penultima.fecha).inDays;
