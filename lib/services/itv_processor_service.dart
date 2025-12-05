@@ -1,180 +1,113 @@
 import 'dart:typed_data';
-import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:intl/intl.dart';
 import '../models/itv_record.dart';
+import 'gemini_pdf_service.dart';
 
 /// Complete ITV PDF processor implementing exact 6-step TRA020 validation
+/// Now using Gemini LLM for intelligent PDF extraction
 class ITVProcessorService {
   final List<ClientInfo> clients;
+  final GeminiPDFService geminiService;
   
-  ITVProcessorService({required this.clients});
+  ITVProcessorService({
+    required this.clients,
+    GeminiPDFService? geminiService,
+  }) : geminiService = geminiService ?? GeminiPDFService();
   
   /// Process a single ITV PDF file through all 6 validation steps
   Future<ITVRecord?> processPDF(Uint8List pdfBytes, String filename) async {
     try {
-      // Extract text from PDF
-      final PdfDocument document = PdfDocument(inputBytes: pdfBytes);
-      final StringBuffer textBuffer = StringBuffer();
+      // Use Gemini LLM for PDF extraction
+      final extractedData = await geminiService.extractPDFData(pdfBytes, filename);
       
-      for (int i = 0; i < document.pages.count; i++) {
-        final PdfTextExtractor extractor = PdfTextExtractor(document);
-        textBuffer.write(extractor.extractText(startPageIndex: i, endPageIndex: i));
-        textBuffer.write('\n');
-      }
-      
-      document.dispose();
-      final String fullText = textBuffer.toString();
-      
-      if (fullText.isEmpty) {
+      if (extractedData == null) {
+        print('❌ Gemini extraction failed for $filename');
         return null;
       }
-      
-      // Extract all fields
-      final extractedData = _extractAllFields(fullText);
       
       if (extractedData['matricula'] == null) {
+        print('❌ No matrícula found in $filename');
         return null;
       }
       
+      // Convert Gemini response to internal data structure
+      final convertedData = _convertGeminiResponse(extractedData);
+      
       // Apply 6-step validation logic
-      return _apply6StepValidation(extractedData);
+      return _apply6StepValidation(convertedData);
       
     } catch (e) {
+      print('❌ Error processing $filename: $e');
       return null;
     }
   }
   
-  /// Extract all fields from PDF text
-  Map<String, dynamic> _extractAllFields(String text) {
+  /// Note: PDF extraction is now handled by Gemini LLM service
+  /// Old regex-based extraction methods have been removed
+  
+  /// Convert Gemini JSON response to internal data structure
+  Map<String, dynamic> _convertGeminiResponse(Map<String, dynamic> geminiData) {
     final result = <String, dynamic>{};
     
-    // Matricula
-    final matriculaMatch = RegExp(r'Matrícula:?\s*([A-Z0-9]{4,8})', caseSensitive: false).firstMatch(text);
-    result['matricula'] = matriculaMatch?.group(1)?.toUpperCase();
+    // Direct field mappings
+    result['matricula'] = geminiData['matricula'];
+    result['bastidor'] = geminiData['bastidor'];
+    result['marca'] = geminiData['marca'];
+    result['modelo'] = geminiData['modelo'];
+    result['titular'] = geminiData['titular'];
+    result['cif'] = geminiData['cif'];
+    result['renting'] = geminiData['renting'];
+    result['arrendatario'] = geminiData['arrendatario'];
+    result['periodoArrendamiento'] = geminiData['periodoArrendamiento'];
+    result['tipoVehiculo'] = geminiData['tipoVehiculo'];
+    result['mma'] = geminiData['mma'];
     
-    // Bastidor/VIN
-    final bastidorMatch = RegExp(r'Bastidor:?\s*([A-Z0-9]{17})', caseSensitive: false).firstMatch(text);
-    result['bastidor'] = bastidorMatch?.group(1)?.toUpperCase();
+    // Convert historial de titulares
+    final historialList = geminiData['historialTitulares'] as List?;
+    result['historialTitulares'] = historialList?.map((entry) {
+      final fechaStr = entry['fecha'] as String?;
+      return {
+        'fecha': fechaStr != null ? _parseDate(fechaStr) : null,
+        'titular': entry['titular'] as String?,
+      };
+    }).toList() ?? [];
     
-    // Marca y Modelo
-    final marcaMatch = RegExp(r'Marca:?\s*([A-ZÁÉÍÓÚÑ\s\-]+)', caseSensitive: false).firstMatch(text);
-    result['marca'] = marcaMatch?.group(1)?.trim();
+    // Convert bajas
+    final bajasList = geminiData['bajas'] as List?;
+    result['bajas'] = bajasList?.map((entry) {
+      final desdeStr = entry['desde'] as String?;
+      final hastaStr = entry['hasta'] as String?;
+      return {
+        'desde': desdeStr != null ? _parseDate(desdeStr) : null,
+        'hasta': hastaStr != null ? _parseDate(hastaStr) : null,
+      };
+    }).toList() ?? [];
     
-    final modeloMatch = RegExp(r'Modelo:?\s*([A-Z0-9\s\-/]+)', caseSensitive: false).firstMatch(text);
-    result['modelo'] = modeloMatch?.group(1)?.trim();
-    
-    // Titular y CIF
-    // Extract titular - stop at Cotitulares, CIF, NIF, or newline to avoid capturing extra text
-    final titularMatch = RegExp(r'(?:Filiación|Titular):?\s*([A-ZÁÉÍÓÚÑ\s]+?(?:S\.?L\.?U?\.?|S\.?A\.?)?)\s*(?:Cotitulares|CIF|NIF|\n|Domicilio)', caseSensitive: false).firstMatch(text);
-    result['titular'] = titularMatch?.group(1)?.trim();
-    
-    final cifMatch = RegExp(r'(?:CIF|NIF):?\s*([A-Z][0-9]{8})', caseSensitive: false).firstMatch(text);
-    result['cif'] = cifMatch?.group(1)?.toUpperCase();
-    
-    // Renting
-    final rentingMatch = RegExp(r'Renting:?\s*(Sí|No)', caseSensitive: false).firstMatch(text);
-    result['renting'] = rentingMatch?.group(1);
-    
-    if (result['renting']?.toLowerCase() == 'sí') {
-      final arrendatarioMatch = RegExp(r'Arrendatario:?\s*([A-ZÁÉÍÓÚÑ\s]+(?:S\.?L\.?|S\.?A\.?|S\.?L\.?U\.?)?)', caseSensitive: false).firstMatch(text);
-      result['arrendatario'] = arrendatarioMatch?.group(1)?.trim();
+    // Convert inspecciones to InspeccionITV objects
+    final inspeccionesList = geminiData['inspecciones'] as List?;
+    result['inspecciones'] = inspeccionesList?.map((entry) {
+      final fechaStr = entry['fecha'] as String?;
+      final fecha = fechaStr != null ? _parseDate(fechaStr) : null;
+      final km = entry['km'] as int?;
+      final resultado = entry['resultado'] as String?;
+      final estacion = entry['estacion'] as String? ?? '';
       
-      final periodoMatch = RegExp(r'Periodo(?:\s+de)?\s+arrendamiento:?\s*([^\n]+)', caseSensitive: false).firstMatch(text);
-      result['periodoArrendamiento'] = periodoMatch?.group(1)?.trim();
-    }
-    
-    // Historial de titulares
-    result['historialTitulares'] = _extractHistorialTitulares(text);
-    
-    // Bajas
-    result['bajas'] = _extractBajas(text);
-    
-    // Inspecciones (extract all ITV records)
-    result['inspecciones'] = _extractInspecciones(text);
-    
-    // Tipo vehículo
-    final tipoMatch = RegExp(r'Tipo(?:\s+de)?\s+vehículo:?\s*([A-ZÁÉÍÓÚÑ\s]+)', caseSensitive: false).firstMatch(text);
-    result['tipoVehiculo'] = tipoMatch?.group(1)?.trim();
-    
-    // MMA
-    final mmaMatch = RegExp(r'(?:MMA|Masa\s+Máxima\s+Autorizada)[:\s]*(\d{4,6})\s*kg', caseSensitive: false).firstMatch(text);
-    if (mmaMatch != null) {
-      result['mma'] = int.tryParse(mmaMatch.group(1)!);
-    }
-    
-    return result;
-  }
-  
-  /// Extract historial de titulares
-  List<Map<String, dynamic>> _extractHistorialTitulares(String text) {
-    final List<Map<String, dynamic>> historial = [];
-    final historialSection = RegExp(r'HISTORIAL\s+DE\s+TITULARES(.+?)(?=HISTORIAL|INSPECCIONES|$)', caseSensitive: false, dotAll: true).firstMatch(text);
-    
-    if (historialSection != null) {
-      final section = historialSection.group(1)!;
-      final entries = RegExp(r'(\d{2}/\d{2}/\d{4}):?\s*([^\n]+)', caseSensitive: false).allMatches(section);
-      
-      for (final entry in entries) {
-        historial.add({
-          'fecha': _parseDate(entry.group(1)!),
-          'titular': entry.group(2)!.trim(),
-        });
+      if (fecha != null && km != null && resultado != null) {
+        return InspeccionITV(
+          fecha: fecha,
+          km: km,
+          resultado: resultado,
+          estacion: estacion,
+        );
       }
-    }
+      return null;
+    }).where((e) => e != null).cast<InspeccionITV>().toList() ?? [];
     
-    return historial;
-  }
-  
-  /// Extract bajas (deregistrations)
-  List<Map<String, dynamic>> _extractBajas(String text) {
-    final List<Map<String, dynamic>> bajas = [];
-    final bajaMatches = RegExp(r'Baja\s+desde:?\s*(\d{2}/\d{2}/\d{4})\s+hasta:?\s*(\d{2}/\d{2}/\d{4})', caseSensitive: false).allMatches(text);
-    
-    for (final match in bajaMatches) {
-      bajas.add({
-        'desde': _parseDate(match.group(1)!),
-        'hasta': _parseDate(match.group(2)!),
-      });
-    }
-    
-    return bajas;
-  }
-  
-  /// Extract all ITV inspections
-  List<InspeccionITV> _extractInspecciones(String text) {
-    final List<InspeccionITV> inspecciones = [];
-    
-    // Find inspection table section
-    final inspSection = RegExp(r'HISTORIAL\s+DE\s+INSPECCIONES(.+?)(?=CARACTERÍSTICAS|$)', caseSensitive: false, dotAll: true).firstMatch(text);
-    
-    if (inspSection != null) {
-      final section = inspSection.group(1)!;
-      
-      // Match each inspection row: Date, km, Result, Station
-      final rows = RegExp(r'(\d{2}/\d{2}/\d{4})\s+(\d[\d\.\s]*\d)\s+(FAVORABLE|DESFAVORABLE|NEGATIVA)\s+([^\n]+)', caseSensitive: false).allMatches(section);
-      
-      for (final row in rows) {
-        final fecha = _parseDate(row.group(1)!);
-        final kmStr = row.group(2)!.replaceAll(RegExp(r'[^\d]'), '');
-        final km = int.tryParse(kmStr) ?? 0;
-        final resultado = row.group(3)!.toUpperCase();
-        final estacion = row.group(4)!.trim();
-        
-        if (fecha != null && km > 0) {
-          inspecciones.add(InspeccionITV(
-            fecha: fecha,
-            km: km,
-            resultado: resultado,
-            estacion: estacion,
-          ));
-        }
-      }
-    }
-    
-    // Sort by date descending (newest first)
+    // Sort inspecciones by date descending (newest first)
+    final inspecciones = result['inspecciones'] as List<InspeccionITV>;
     inspecciones.sort((a, b) => b.fecha.compareTo(a.fecha));
     
-    return inspecciones;
+    return result;
   }
   
   /// Apply exact 6-step TRA020 validation logic

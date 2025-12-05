@@ -32,7 +32,10 @@ dependencies:
   # Core dependencies for CAE Express TRA020
   cupertino_icons: ^1.0.8
   
-  # PDF text extraction
+  # HTTP client for Gemini backend API
+  http: 1.2.2
+  
+  # PDF text extraction (legacy - now using Gemini LLM)
   syncfusion_flutter_pdf: 26.2.14
   
   # File selection
