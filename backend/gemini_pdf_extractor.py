@@ -228,12 +228,18 @@ Tu tarea: extraer datos de vehículos de CUALQUIER tipo de documento DGT/ITV en 
 
 9. **Inspecciones Técnicas** (CRÍTICO):
    - Array ordenado de MÁS RECIENTE a MÁS ANTIGUA
+   - **SOLO incluir inspecciones ITV reales (NO la fecha de matriculación)**
    - Cada inspección debe tener:
      * `fecha_itv`: Fecha de la inspección (DD/MM/YYYY)
      * `fecha_caducidad`: Fecha de caducidad de la ITV (DD/MM/YYYY o null)
      * `resultado`: "FAVORABLE", "FAVORABLE CON", "DESFAVORABLE", "NEGATIVA"
-     * `kilometros`: Número entero sin separadores
+     * `kilometros`: Número entero sin separadores (REQUERIDO - si no hay km, NO incluyas la inspección)
      * `estacion`: Código de la estación ITV (ej: "15013")
+   
+   - **IMPORTANTE**: 
+     * NO incluir la fecha de matriculación como inspección ITV
+     * Si una entrada no tiene kilómetros registrados, NO la incluyas
+     * Solo inspecciones ITV reales con resultado y kilómetros válidos
    
    - **Tabla resumen**: Si ves columnas como "Fecha penúltima", "Lectura km penúltima", "Fecha última", "Lectura km última":
      * Crea DOS registros por fila (penúltima y última)

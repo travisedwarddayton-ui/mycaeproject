@@ -71,6 +71,17 @@ class ITVProcessorService {
     result['asegurado'] = geminiData['asegurado'];
     result['aseguradora'] = geminiData['aseguradora'];
     
+    // Parse matriculation date for filtering
+    final matriculationDateStr = geminiData['fecha_matriculacion'] as String?;
+    DateTime? matriculationDate;
+    if (matriculationDateStr != null) {
+      try {
+        matriculationDate = _parseDate(matriculationDateStr);
+      } catch (e) {
+        print('⚠️ Could not parse matriculation date: $matriculationDateStr');
+      }
+    }
+    
     // Convert historial de titulares (new schema)
     final historialList = geminiData['historial_titulares'] as List?;
     result['historialTitulares'] = historialList?.map((entry) {
@@ -96,6 +107,7 @@ class ITVProcessorService {
     }).toList() ?? [];
     
     // Convert inspecciones to InspeccionITV objects (new schema: inspecciones_tecnicas)
+    // CRITICAL: Filter out matriculation date entries (not real ITVs)
     final inspeccionesList = geminiData['inspecciones_tecnicas'] as List?;
     result['inspecciones'] = inspeccionesList?.map((entry) {
       final fechaStr = entry['fecha_itv'] as String?;
@@ -106,6 +118,15 @@ class ITVProcessorService {
       final fechaCaducidadStr = entry['fecha_caducidad'] as String?;
       
       if (fecha != null && km != null && resultado != null) {
+        // FILTER: Skip if this is the matriculation date (not a real ITV)
+        if (matriculationDate != null && 
+            fecha.year == matriculationDate.year &&
+            fecha.month == matriculationDate.month &&
+            fecha.day == matriculationDate.day) {
+          print('⚠️ Skipping matriculation date as ITV: ${fechaStr}');
+          return null;
+        }
+        
         return InspeccionITV(
           fecha: fecha,
           km: km,
