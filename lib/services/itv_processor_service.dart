@@ -12,7 +12,10 @@ class ITVProcessorService {
   ITVProcessorService({
     required this.clients,
     GeminiPDFService? geminiService,
-  }) : geminiService = geminiService ?? GeminiPDFService();
+  }) : geminiService = geminiService ?? GeminiPDFService(
+    // Use same-origin API endpoint (served via proxy or deployed backend)
+    baseUrl: ''  // Empty string = relative URL (same origin)
+  );
   
   /// Process a single ITV PDF file through all 6 validation steps
   Future<ITVRecord?> processPDF(Uint8List pdfBytes, String filename) async {

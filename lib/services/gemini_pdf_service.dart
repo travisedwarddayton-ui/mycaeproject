@@ -6,7 +6,8 @@ import 'dart:convert';
 class GeminiPDFService {
   final String baseUrl;
   
-  GeminiPDFService({this.baseUrl = 'http://localhost:5061'});
+  // Use relative URL to avoid CORS issues (proxy handles backend routing)
+  GeminiPDFService({this.baseUrl = ''});
   
   /// Extract ITV data from PDF using Gemini backend
   Future<Map<String, dynamic>?> extractPDFData(

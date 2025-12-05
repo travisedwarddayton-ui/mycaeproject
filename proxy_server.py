@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""
+Proxy server to serve Flutter web app and proxy Gemini API requests
+"""
+from http.server import HTTPServer, SimpleHTTPRequestHandler
+import urllib.request
+import os
+
+PORT = 5060
+BACKEND_URL = "http://localhost:5061"
+
+class ProxyHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        # Change to build/web directory
+        os.chdir('/home/user/flutter_app_tra020/build/web')
+        super().__init__(*args, **kwargs)
+    
+    def end_headers(self):
+        # Add CORS headers
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        super().end_headers()
+    
+    def do_GET(self):
+        if self.path.startswith('/api/'):
+            self.proxy_request()
+        else:
+            super().do_GET()
+    
+    def do_POST(self):
+        if self.path.startswith('/api/'):
+            self.proxy_request()
+        else:
+            self.send_error(404)
+    
+    def do_OPTIONS(self):
+        self.send_response(200)
+        self.end_headers()
+    
+    def proxy_request(self):
+        """Proxy API requests to backend"""
+        try:
+            url = f"{BACKEND_URL}{self.path}"
+            
+            # Get request body for POST
+            content_length = self.headers.get('Content-Length')
+            body = self.rfile.read(int(content_length)) if content_length else None
+            
+            # Create request
+            req = urllib.request.Request(url, data=body, method=self.command)
+            
+            # Copy content-type header
+            if 'Content-Type' in self.headers:
+                req.add_header('Content-Type', self.headers['Content-Type'])
+            
+            # Send to backend
+            with urllib.request.urlopen(req, timeout=60) as response:
+                self.send_response(response.status)
+                self.send_header('Content-Type', response.headers.get('Content-Type', 'application/json'))
+                self.end_headers()
+                self.wfile.write(response.read())
+                
+        except Exception as e:
+            print(f"❌ Proxy error: {e}")
+            self.send_error(502, f"Backend error: {str(e)}")
+
+if __name__ == '__main__':
+    print(f"🚀 Proxy server starting on port {PORT}...")
+    print(f"   Frontend: http://0.0.0.0:{PORT}")
+    print(f"   Backend proxy: {BACKEND_URL}/api/*")
+    
+    server = HTTPServer(('0.0.0.0', PORT), ProxyHandler)
+    server.serve_forever()
