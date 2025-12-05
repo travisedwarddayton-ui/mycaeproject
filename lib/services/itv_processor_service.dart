@@ -124,6 +124,7 @@ class ITVProcessorService {
   }
   
   /// Apply exact 6-step TRA020 validation logic
+  /// CRITICAL: ALWAYS calculate TRA020 fields (last 2 ITVs) regardless of client matching
   ITVRecord _apply6StepValidation(Map<String, dynamic> data) {
     String comentarios = '';
     bool elegible = false;
@@ -131,14 +132,30 @@ class ITVProcessorService {
     final String matricula = data['matricula'] ?? '';
     final List<InspeccionITV> inspecciones = data['inspecciones'] ?? [];
     
+    // FIRST: Always calculate TRA020 fields (Step 4) - these are factual data
+    final resultado = _calculateTRA020Fields(data, inspecciones);
+    final InspeccionITV? penultima = resultado['penultima'];
+    final InspeccionITV? ultima = resultado['ultima'];
+    final int? diasEntre = resultado['diasEntre'];
+    final int? kmItv = resultado['kmItv'];
+    final int? km1Anio = resultado['km1Anio'];
+    
+    // If we don't have 2 valid ITVs, mark as not eligible but still show the data we have
+    if (penultima == null || ultima == null) {
+      comentarios = resultado['comentarios'] ?? 'Sin dos lecturas ITV favorables crecientes → No susceptible de CAE';
+      return _buildRecord(data, comentarios, false, penultima, ultima,
+          diasEntre: diasEntre, kmItv: kmItv, km1Anio: km1Anio);
+    }
+    
+    // THEN: Check client eligibility (Steps 1-3, 6)
     // STEP 1: Titularity check
     final String? titular = data['titular'];
     final String? cif = data['cif'];
     bool isClientOwner = _isClientMatch(titular, cif);
     
     if (isClientOwner) {
-      // Client is direct owner - proceed to Step 4
-      return _continueToStep4(data, comentarios, inspecciones);
+      // Client is direct owner - check for eligibility
+      return _checkEligibilityAndBuildRecord(data, comentarios, penultima, ultima, diasEntre, kmItv, km1Anio);
     }
     
     // STEP 2: Renting / Historial de Titulares
@@ -157,16 +174,16 @@ class ITVProcessorService {
         
         if (rentalDays != null && rentalDays >= 426) {
           // Valid rental >= 14 months
-          return _continueToStep4(data, comentarios, inspecciones);
+          return _checkEligibilityAndBuildRecord(data, comentarios, penultima, ultima, diasEntre, kmItv, km1Anio);
         } else {
           comentarios = 'Alquiler <14 meses o sin relación con cliente → No susceptible de CAE';
-          elegible = false;
-          return _buildRecord(data, comentarios, elegible, null, null);
+          return _buildRecord(data, comentarios, false, penultima, ultima,
+              diasEntre: diasEntre, kmItv: kmItv, km1Anio: km1Anio);
         }
       } else {
         comentarios = 'Alquiler sin relación con cliente → No susceptible de CAE';
-        elegible = false;
-        return _buildRecord(data, comentarios, elegible, null, null);
+        return _buildRecord(data, comentarios, false, penultima, ultima,
+            diasEntre: diasEntre, kmItv: kmItv, km1Anio: km1Anio);
       }
     } else {
       // Check historial de titulares
@@ -189,43 +206,28 @@ class ITVProcessorService {
           
           if (daysSinceOwnership >= 426) {
             // Valid ownership >= 14 months
-            return _continueToStep4(data, comentarios, inspecciones);
+            return _checkEligibilityAndBuildRecord(data, comentarios, penultima, ultima, diasEntre, kmItv, km1Anio);
           } else {
             comentarios = 'Titularidad cliente <14 meses → No susceptible de CAE';
-            elegible = false;
-            return _buildRecord(data, comentarios, elegible, null, null);
+            return _buildRecord(data, comentarios, false, penultima, ultima,
+                diasEntre: diasEntre, kmItv: kmItv, km1Anio: km1Anio);
           }
         } else {
           comentarios = 'Sin relación con cliente → No susceptible de CAE';
-          elegible = false;
-          return _buildRecord(data, comentarios, elegible, null, null);
+          return _buildRecord(data, comentarios, false, penultima, ultima,
+              diasEntre: diasEntre, kmItv: kmItv, km1Anio: km1Anio);
         }
       } else {
         comentarios = 'Sin relación con cliente → No susceptible de CAE';
-        elegible = false;
-        return _buildRecord(data, comentarios, elegible, null, null);
+        return _buildRecord(data, comentarios, false, penultima, ultima,
+            diasEntre: diasEntre, kmItv: kmItv, km1Anio: km1Anio);
       }
     }
   }
   
-  /// Continue to Step 4 after passing Steps 1-3
-  ITVRecord _continueToStep4(Map<String, dynamic> data, String comentarios, List<InspeccionITV> inspecciones) {
-    bool elegible = false;
-    
-    // STEP 3: Check for bajas after 01/01/2023
-    final List<Map<String, dynamic>> bajas = data['bajas'] ?? [];
-    final DateTime cutoffDate = DateTime(2023, 1, 1);
-    
-    for (final baja in bajas) {
-      final DateTime? desde = baja['desde'];
-      if (desde != null && desde.isAfter(cutoffDate)) {
-        final String desdeStr = DateFormat('dd/MM/yyyy').format(desde);
-        final String hastaStr = baja['hasta'] != null ? DateFormat('dd/MM/yyyy').format(baja['hasta']) : 'actualidad';
-        comentarios += (comentarios.isEmpty ? '' : ' | ') + 'Vehículo de baja del $desdeStr hasta el $hastaStr';
-      }
-    }
-    
-    // STEP 4: Select two valid ITV registers
+  /// Calculate TRA020 fields from ITV inspections (Step 4)
+  /// Returns: penultima, ultima, diasEntre, kmItv, km1Anio
+  Map<String, dynamic> _calculateTRA020Fields(Map<String, dynamic> data, List<InspeccionITV> inspecciones) {
     // Sort inspections by date (oldest first) for chronological processing
     final sortedInspecciones = List<InspeccionITV>.from(inspecciones)
       ..sort((a, b) => a.fecha.compareTo(b.fecha));
@@ -260,21 +262,61 @@ class ITVProcessorService {
     
     if (validInspections.length < 2) {
       print('❌ DEBUG: Not enough valid inspections (need 2, found ${validInspections.length})');
-      comentarios += (comentarios.isEmpty ? '' : ' | ') + 'Sin dos lecturas ITV favorables crecientes → No susceptible de CAE';
-      elegible = false;
-      return _buildRecord(data, comentarios, elegible, null, null);
+      return {
+        'penultima': null,
+        'ultima': null,
+        'diasEntre': null,
+        'kmItv': null,
+        'km1Anio': null,
+        'comentarios': 'Sin dos lecturas ITV favorables crecientes',
+      };
     }
     
     print('✅ DEBUG: Using last 2 valid inspections for TRA020');
     
     // Take last two valid inspections (now in chronological order, so take from end)
-    final InspeccionITV penultima = validInspections[validInspections.length - 2];
-    final InspeccionITV ultima = validInspections[validInspections.length - 1];
+    final penultima = validInspections[validInspections.length - 2];
+    final ultima = validInspections[validInspections.length - 1];
     
-    // STEP 5: Calculations
-    final int diasEntre = ultima.fecha.difference(penultima.fecha).inDays;
-    final int kmItv = ultima.km - penultima.km;
-    final int km1Anio = (kmItv / diasEntre * 365).round();
+    // Calculate TRA020 fields
+    final diasEntre = ultima.fecha.difference(penultima.fecha).inDays;
+    final kmItv = ultima.km - penultima.km;
+    final km1Anio = (kmItv / diasEntre * 365).round();
+    
+    print('✅ DEBUG: TRA020 calculated - Días: $diasEntre, km ITV: $kmItv, km 1 año: $km1Anio');
+    
+    return {
+      'penultima': penultima,
+      'ultima': ultima,
+      'diasEntre': diasEntre,
+      'kmItv': kmItv,
+      'km1Anio': km1Anio,
+    };
+  }
+  
+  /// Check additional eligibility criteria and build final record (Steps 3, 6)
+  ITVRecord _checkEligibilityAndBuildRecord(
+    Map<String, dynamic> data,
+    String comentarios,
+    InspeccionITV penultima,
+    InspeccionITV ultima,
+    int? diasEntre,
+    int? kmItv,
+    int? km1Anio,
+  ) {
+    bool elegible = true;
+    final DateTime cutoffDate = DateTime(2023, 1, 1);
+    
+    // STEP 3: Check for bajas after 01/01/2023
+    final List<Map<String, dynamic>> bajas = data['bajas'] ?? [];
+    for (final baja in bajas) {
+      final DateTime? desde = baja['desde'];
+      if (desde != null && desde.isAfter(cutoffDate)) {
+        final String desdeStr = DateFormat('dd/MM/yyyy').format(desde);
+        final String hastaStr = baja['hasta'] != null ? DateFormat('dd/MM/yyyy').format(baja['hasta']) : 'actualidad';
+        comentarios += (comentarios.isEmpty ? '' : ' | ') + 'Vehículo de baja del $desdeStr hasta el $hastaStr';
+      }
+    }
     
     // STEP 6: Post-2023 ownership flag
     final List<Map<String, dynamic>> historial = data['historialTitulares'] ?? [];
@@ -293,7 +335,6 @@ class ITVProcessorService {
     
     // Check renting start date for post-2023
     final String? periodoInicio = data['periodoArrendamientoInicio'];
-    final String? periodoFin = data['periodoArrendamientoFin'];
     if (periodoInicio != null) {
       final DateTime? rentingStart = _extractRentalStartDate(periodoInicio, null);
       if (rentingStart != null && rentingStart.isAfter(cutoffDate)) {
@@ -301,8 +342,6 @@ class ITVProcessorService {
         comentarios += (comentarios.isEmpty ? '' : ' | ') + 'Arrendatario desde $fechaStr (post-2023) → ahorros parciales';
       }
     }
-    
-    elegible = true;
     
     return _buildRecord(
       data,
@@ -316,6 +355,7 @@ class ITVProcessorService {
     );
   }
   
+  /// Continue to Step 4 after passing Steps 1-3
   /// Build final ITVRecord
   ITVRecord _buildRecord(
     Map<String, dynamic> data,
