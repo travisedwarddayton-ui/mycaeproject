@@ -57,43 +57,53 @@ class ITVProcessorService {
     result['bastidor'] = geminiData['bastidor'];
     result['marca'] = geminiData['marca'];
     result['modelo'] = geminiData['modelo'];
-    result['titular'] = geminiData['titular'];
-    result['cif'] = geminiData['cif'];
-    result['renting'] = geminiData['renting'];
+    // Map new schema field names
+    result['titular'] = geminiData['titular_actual'];
+    result['cif'] = geminiData['cif_nif_titular'];
+    result['renting'] = geminiData['renting'];  // Boolean now
     result['arrendatario'] = geminiData['arrendatario'];
-    result['periodoArrendamiento'] = geminiData['periodoArrendamiento'];
-    result['tipoVehiculo'] = geminiData['tipoVehiculo'];
-    result['mma'] = geminiData['mma'];
+    result['periodoArrendamientoInicio'] = geminiData['periodo_arrendamiento_inicio'];
+    result['periodoArrendamientoFin'] = geminiData['periodo_arrendamiento_fin'];
+    result['tipoVehiculo'] = geminiData['tipo_vehiculo'];
+    result['mma'] = geminiData['masa_maxima_autorizada_kg'];
+    result['servicio'] = geminiData['servicio'];
+    result['fechaMatriculacion'] = geminiData['fecha_matriculacion'];
+    result['asegurado'] = geminiData['asegurado'];
+    result['aseguradora'] = geminiData['aseguradora'];
     
-    // Convert historial de titulares
-    final historialList = geminiData['historialTitulares'] as List?;
+    // Convert historial de titulares (new schema)
+    final historialList = geminiData['historial_titulares'] as List?;
     result['historialTitulares'] = historialList?.map((entry) {
-      final fechaStr = entry['fecha'] as String?;
+      final fechaInicioStr = entry['fecha_inicio'] as String?;
+      final fechaFinStr = entry['fecha_fin'] as String?;
       return {
-        'fecha': fechaStr != null ? _parseDate(fechaStr) : null,
+        'fechaInicio': fechaInicioStr != null ? _parseDate(fechaInicioStr) : null,
+        'fechaFin': fechaFinStr != null ? _parseDate(fechaFinStr) : null,
+        'tipo': entry['tipo'] as String?,
         'titular': entry['titular'] as String?,
       };
     }).toList() ?? [];
     
-    // Convert bajas
-    final bajasList = geminiData['bajas'] as List?;
+    // Convert bajas (new schema: bajas_post_2023)
+    final bajasList = geminiData['bajas_post_2023'] as List?;
     result['bajas'] = bajasList?.map((entry) {
-      final desdeStr = entry['desde'] as String?;
-      final hastaStr = entry['hasta'] as String?;
+      final inicioStr = entry['fecha_inicio'] as String?;
+      final finStr = entry['fecha_fin'] as String?;
       return {
-        'desde': desdeStr != null ? _parseDate(desdeStr) : null,
-        'hasta': hastaStr != null ? _parseDate(hastaStr) : null,
+        'fechaInicio': inicioStr != null ? _parseDate(inicioStr) : null,
+        'fechaFin': finStr != null ? _parseDate(finStr) : null,
       };
     }).toList() ?? [];
     
-    // Convert inspecciones to InspeccionITV objects
-    final inspeccionesList = geminiData['inspecciones'] as List?;
+    // Convert inspecciones to InspeccionITV objects (new schema: inspecciones_tecnicas)
+    final inspeccionesList = geminiData['inspecciones_tecnicas'] as List?;
     result['inspecciones'] = inspeccionesList?.map((entry) {
-      final fechaStr = entry['fecha'] as String?;
+      final fechaStr = entry['fecha_itv'] as String?;
       final fecha = fechaStr != null ? _parseDate(fechaStr) : null;
-      final km = entry['km'] as int?;
+      final km = entry['kilometros'] as int?;
       final resultado = entry['resultado'] as String?;
       final estacion = entry['estacion'] as String? ?? '';
+      final fechaCaducidadStr = entry['fecha_caducidad'] as String?;
       
       if (fecha != null && km != null && resultado != null) {
         return InspeccionITV(
@@ -132,16 +142,18 @@ class ITVProcessorService {
     }
     
     // STEP 2: Renting / Historial de Titulares
-    final String? renting = data['renting'];
+    final dynamic rentingValue = data['renting'];
+    final bool isRenting = rentingValue == true || rentingValue == 'true' || rentingValue?.toString().toLowerCase() == 'sí';
     
-    if (renting?.toLowerCase() == 'sí') {
+    if (isRenting) {
       // Check arrendatario
       final String? arrendatario = data['arrendatario'];
-      final String? periodo = data['periodoArrendamiento'];
+      final String? periodoInicio = data['periodoArrendamientoInicio'];
+      final String? periodoFin = data['periodoArrendamientoFin'];
       
       if (arrendatario != null && _isClientMatch(arrendatario, null)) {
         // Check if rental >= 14 months (426 days)
-        final int? rentalDays = _extractRentalDurationDays(periodo);
+        final int? rentalDays = _extractRentalDurationDays(periodoInicio, periodoFin);
         
         if (rentalDays != null && rentalDays >= 426) {
           // Valid rental >= 14 months
@@ -263,9 +275,10 @@ class ITVProcessorService {
     }
     
     // Check renting start date for post-2023
-    final String? periodo = data['periodoArrendamiento'];
-    if (periodo != null) {
-      final DateTime? rentingStart = _extractRentalStartDate(periodo);
+    final String? periodoInicio = data['periodoArrendamientoInicio'];
+    final String? periodoFin = data['periodoArrendamientoFin'];
+    if (periodoInicio != null) {
+      final DateTime? rentingStart = _extractRentalStartDate(periodoInicio, null);
       if (rentingStart != null && rentingStart.isAfter(cutoffDate)) {
         final String fechaStr = DateFormat('dd/MM/yyyy').format(rentingStart);
         comentarios += (comentarios.isEmpty ? '' : ' | ') + 'Arrendatario desde $fechaStr (post-2023) → ahorros parciales';
@@ -356,7 +369,19 @@ class ITVProcessorService {
   }
   
   /// Extract rental duration in days from periodo text
-  int? _extractRentalDurationDays(String? periodo) {
+  int? _extractRentalDurationDays(String? periodoInicio, String? periodoFin) {
+    // New schema: separate inicio and fin dates
+    if (periodoInicio != null && periodoFin != null) {
+      final desde = _parseDate(periodoInicio);
+      final hasta = _parseDate(periodoFin);
+      
+      if (desde != null && hasta != null) {
+        return hasta.difference(desde).inDays;
+      }
+    }
+    
+    // Fallback: old format support for single string with range
+    final periodo = periodoInicio ?? periodoFin;
     if (periodo == null) return null;
     
     // Try to extract months: "28 meses" or "(28 meses)"
@@ -383,7 +408,13 @@ class ITVProcessorService {
   }
   
   /// Extract rental start date from periodo text
-  DateTime? _extractRentalStartDate(String? periodo) {
+  DateTime? _extractRentalStartDate(String? periodoInicio, String? periodo) {
+    // New schema: direct date
+    if (periodoInicio != null) {
+      return _parseDate(periodoInicio);
+    }
+    
+    // Fallback: old format
     if (periodo == null) return null;
     
     final dateMatch = RegExp(r'Desde\s+(\d{2}/\d{2}/\d{4})', caseSensitive: false).firstMatch(periodo);
