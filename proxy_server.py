@@ -41,7 +41,9 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def proxy_request(self):
         """Proxy API requests to backend"""
         try:
-            url = f"{BACKEND_URL}{self.path}"
+            # Strip /api prefix before forwarding to backend
+            backend_path = self.path.replace('/api', '', 1)
+            url = f"{BACKEND_URL}{backend_path}"
             
             # Get request body for POST
             content_length = self.headers.get('Content-Length')
