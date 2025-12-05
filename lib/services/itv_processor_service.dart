@@ -230,29 +230,42 @@ class ITVProcessorService {
     final sortedInspecciones = List<InspeccionITV>.from(inspecciones)
       ..sort((a, b) => a.fecha.compareTo(b.fecha));
     
+    print('🔍 DEBUG: Total inspections: ${inspecciones.length}');
+    print('🔍 DEBUG: Sorted inspections: ${sortedInspecciones.length}');
+    
     final List<InspeccionITV> validInspections = [];
     
     int? lastKm;
     for (final insp in sortedInspecciones) {
+      print('🔍 DEBUG: Checking inspection - Fecha: ${DateFormat('dd/MM/yyyy').format(insp.fecha)}, km: ${insp.km}, resultado: "${insp.resultado}"');
+      
       // Skip DESFAVORABLE or NEGATIVA
       if (insp.resultado == 'DESFAVORABLE' || insp.resultado == 'NEGATIVA') {
+        print('   ❌ Skipped: resultado is ${insp.resultado}');
         continue;
       }
       
       // Skip if km is lower than previous (rollback)
       if (lastKm != null && insp.km < lastKm) {
+        print('   ❌ Skipped: km rollback (${insp.km} < $lastKm)');
         continue;
       }
       
+      print('   ✅ Added to valid inspections');
       validInspections.add(insp);
       lastKm = insp.km;
     }
     
+    print('🔍 DEBUG: Valid inspections found: ${validInspections.length}');
+    
     if (validInspections.length < 2) {
+      print('❌ DEBUG: Not enough valid inspections (need 2, found ${validInspections.length})');
       comentarios += (comentarios.isEmpty ? '' : ' | ') + 'Sin dos lecturas ITV favorables crecientes → No susceptible de CAE';
       elegible = false;
       return _buildRecord(data, comentarios, elegible, null, null);
     }
+    
+    print('✅ DEBUG: Using last 2 valid inspections for TRA020');
     
     // Take last two valid inspections (now in chronological order, so take from end)
     final InspeccionITV penultima = validInspections[validInspections.length - 2];
