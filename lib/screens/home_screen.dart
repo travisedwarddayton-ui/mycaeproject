@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../models/itv_record.dart';
 import '../services/itv_processor_service.dart';
 import '../services/cae_calculator_helper.dart';
+import 'auth_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -842,18 +843,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
         // Claim Button
         ElevatedButton(
-          onPressed: () {
-            // TODO: Implement claim functionality
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: const Text('Próximamente: Proceso de reclamación'),
-                backgroundColor: Colors.blue.shade600,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+          onPressed: () async {
+            // Navigate to authentication screen
+            final caeCalc = _currentRecord?.caeCalculation;
+            final caeResults = caeCalc != null && caeCalc['results'] != null
+                ? caeCalc['results'] as Map<String, Map<String, dynamic>>
+                : null;
+                
+            final result = await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => AuthScreen(
+                  vehicleData: _currentRecord != null
+                      ? {
+                          'matricula': _currentRecord!.matricula,
+                          'tipo': _currentRecord!.tipoVehiculo,
+                          'fecha_matriculacion': _currentRecord!.fechaMatriculacion?.toString(),
+                        }
+                      : null,
+                  caeResults: caeResults,
                 ),
               ),
             );
+
+            // Show success message if user completed registration
+            if (result == true && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: const Text('¡Gracias! Procesaremos su solicitud pronto.'),
+                  backgroundColor: Colors.green.shade600,
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              );
+            }
           },
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.green.shade600,
