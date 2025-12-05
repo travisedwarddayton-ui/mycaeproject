@@ -85,83 +85,140 @@ class GeminiPDFExtractor:
             return self._empty_result(error=str(e))
     
     def _build_extraction_prompt(self) -> str:
-        """Build structured prompt for ITV data extraction"""
+        """Build generalized prompt for ALL DGT PDF formats"""
         return """
-Eres un experto en análisis de informes de ITV (Inspección Técnica de Vehículos) españoles.
+Eres un experto en análisis de documentos DGT (Dirección General de Tráfico) españoles.
 
-Extrae TODOS los datos del informe ITV en formato JSON estructurado.
+Tu tarea: extraer datos de vehículos de CUALQUIER tipo de documento DGT/ITV en formato JSON estructurado.
 
-**CAMPOS OBLIGATORIOS:**
+**TIPOS DE DOCUMENTOS SOPORTADOS:**
+- Informes de ITV completos (con secciones detalladas)
+- Tablas resumen de ITV (con columnas: Matrícula, Fecha penúltima, Lectura km, etc.)
+- Informes de historial de vehículo DGT
+- Cualquier documento que contenga datos de inspecciones técnicas
 
-1. **matricula**: Matrícula del vehículo (formato: 9638KSG)
-2. **bastidor**: Número de bastidor/VIN (17 caracteres)
-3. **marca**: Marca del vehículo
-4. **modelo**: Modelo del vehículo
-5. **titular**: Nombre completo del titular/propietario actual (IMPORTANTE: buscar en "Filiación" o "Titular" o "DATOS DEL TITULAR")
-6. **cif**: CIF o NIF del titular
-7. **renting**: "Sí" o "No"
-8. **arrendatario**: Nombre del arrendatario (si renting = Sí)
-9. **periodoArrendamiento**: Periodo de arrendamiento (si aplicable)
-10. **tipoVehiculo**: Tipo de vehículo
-11. **mma**: Masa Máxima Autorizada en kg
-
-**HISTORIAL DE TITULARES:**
-12. **historialTitulares**: Array de objetos con:
-    - fecha: DD/MM/YYYY
-    - titular: Nombre del titular
-
-**HISTORIAL DE BAJAS:**
-13. **bajas**: Array de objetos con:
-    - fechaInicio: DD/MM/YYYY
-    - fechaFin: DD/MM/YYYY o "actual"
-
-**INSPECCIONES ITV (MUY IMPORTANTE):**
-14. **inspecciones**: Array de TODAS las inspecciones, ordenadas de MÁS RECIENTE a MÁS ANTIGUA, cada una con:
-    - fecha: DD/MM/YYYY (fecha de inspección)
-    - kilometros: Número entero (sin puntos)
-    - resultado: "Favorable", "Favorable con defectos", "Desfavorable", "Negativa"
-    - estacion: Código de estación
-    - defectos: Descripción de defectos (opcional)
-
-**FORMATO DE SALIDA JSON:**
+**ESQUEMA JSON DE SALIDA:**
 ```json
 {
-  "matricula": "9638KSG",
-  "bastidor": "...",
-  "marca": "...",
-  "modelo": "...",
-  "titular": "ARRIVA GALICIA SL",
-  "cif": "...",
-  "renting": "No",
+  "matricula": "string",
+  "bastidor": "string|null",
+  "marca": "string|null",
+  "modelo": "string|null",
+  "titular": "string|null",
+  "cif": "string|null",
+  "renting": "Sí|No|null",
+  "arrendatario": "string|null",
+  "periodoArrendamiento": "string|null",
+  "tipoVehiculo": "string|null",
+  "mma": number|null,
+  "historialTitulares": [
+    {"fecha": "DD/MM/YYYY", "titular": "string"}
+  ],
+  "bajas": [
+    {"desde": "DD/MM/YYYY", "hasta": "DD/MM/YYYY|actual"}
+  ],
+  "inspecciones": [
+    {
+      "fecha": "DD/MM/YYYY",
+      "kilometros": number,
+      "resultado": "string",
+      "estacion": "string|null",
+      "defectos": "string|null"
+    }
+  ]
+}
+```
+
+**INSTRUCCIONES DE EXTRACCIÓN:**
+
+1. **Matrícula**: Busca en cualquier columna/campo que contenga "Matrícula", "Matricu", o códigos como "0128KGB", "G540MPS"
+
+2. **Datos del vehículo** (bastidor, marca, modelo, tipoVehiculo, mma):
+   - Extrae si están disponibles en el documento
+   - Si no existen, usa `null`
+
+3. **Titular/Propietario**:
+   - Busca en: "Titular", "Filiación", "DATOS DEL TITULAR", "Propietario"
+   - Si el documento es una tabla sin esta info, usa `null`
+
+4. **CIF/NIF**:
+   - Formato: letra + 8 dígitos (ej: B12345678)
+   - Si no existe, usa `null`
+
+5. **Renting**:
+   - Valores: "Sí", "No", o `null` si no se menciona
+
+6. **Historial de Titulares**:
+   - Extrae si hay sección "Historial de Titulares" o similar
+   - Si no existe, devuelve array vacío: `[]`
+
+7. **Bajas/Cancelaciones**:
+   - Extrae períodos de baja del vehículo
+   - Si no existe, devuelve array vacío: `[]`
+
+8. **Inspecciones ITV** (CRÍTICO):
+   - **Tabla resumen**: Si ves columnas como "Fecha penúltima", "Lectura km penúltima", "Fecha última", "Lectura km última":
+     * Crea DOS registros de inspección por cada fila:
+       - Inspección penúltima: {"fecha": "Fecha penúltima", "kilometros": "Lectura km penúltima"}
+       - Inspección última: {"fecha": "Fecha última", "kilometros": "Lectura km última"}
+     * Usa "resultado": "Favorable" si no se especifica otro resultado
+     * Estación y defectos pueden ser `null`
+   
+   - **Informe completo**: Extrae TODAS las filas del historial de inspecciones
+     * Fecha, kilómetros, resultado, estación, defectos
+   
+   - **Ordenamiento**: Ordena de MÁS RECIENTE a MÁS ANTIGUA
+   - **Kilómetros**: Convierte a número entero (sin puntos, comas, ni separadores)
+
+**REGLAS DE NORMALIZACIÓN:**
+- Fechas siempre en formato: DD/MM/YYYY
+- Kilómetros siempre como números enteros: 460147 (no "460.147" ni "460,147")
+- Resultado de ITV: "Favorable", "Favorable con defectos", "Desfavorable", "Negativa"
+- Si un campo no existe o no está claro, usa `null` (no inventes datos)
+
+**EJEMPLO DE TABLA RESUMEN:**
+Si ves una tabla con estas columnas:
+```
+Matrícula | Fecha penúltima | Lectura km penúltima | Fecha última | Lectura km última
+0128KGB   | 11/12/2023     | 573.881             | 02/12/2024   | 615.070
+```
+
+Genera este JSON:
+```json
+{
+  "matricula": "0128KGB",
+  "bastidor": null,
+  "marca": null,
+  "modelo": null,
+  "titular": null,
+  "cif": null,
+  "renting": null,
   "arrendatario": null,
   "periodoArrendamiento": null,
-  "tipoVehiculo": "...",
-  "mma": 0,
-  "historialTitulares": [
-    {"fecha": "DD/MM/YYYY", "titular": "..."}
-  ],
+  "tipoVehiculo": null,
+  "mma": null,
+  "historialTitulares": [],
   "bajas": [],
   "inspecciones": [
     {
-      "fecha": "14/04/2025",
-      "kilometros": 460147,
+      "fecha": "02/12/2024",
+      "kilometros": 615070,
       "resultado": "Favorable",
-      "estacion": "15013",
+      "estacion": null,
+      "defectos": null
+    },
+    {
+      "fecha": "11/12/2023",
+      "kilometros": 573881,
+      "resultado": "Favorable",
+      "estacion": null,
       "defectos": null
     }
   ]
 }
 ```
 
-**INSTRUCCIONES CRÍTICAS:**
-- Si un campo no existe en el PDF, usa `null`
-- Extrae TODAS las inspecciones ITV (puede haber 10-20)
-- Ordena inspecciones de más reciente a más antigua
-- Los kilómetros deben ser números enteros (sin puntos ni comas)
-- Mantén el formato exacto de fechas: DD/MM/YYYY
-- El campo "titular" es CRÍTICO - búscalo en la sección "DATOS DEL TITULAR" o "Filiación"
-
-Extrae toda la información del PDF ahora:
+**AHORA EXTRAE LOS DATOS DEL DOCUMENTO PROPORCIONADO:**
 """
     
     def _normalize_extracted_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
