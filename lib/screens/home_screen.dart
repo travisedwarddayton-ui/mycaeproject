@@ -319,6 +319,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         DataColumn(label: Text('km nac'), numeric: true),
                         DataColumn(label: Text('Comentarios')),
                         DataColumn(label: Text('Estado')),
+                        DataColumn(label: Text('Detalles')),
                       ],
                       rows: List<DataRow>.generate(
                         records.length,
@@ -401,6 +402,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   ],
                                 ),
                               ),
+                              DataCell(
+                                IconButton(
+                                  icon: const Icon(Icons.visibility, color: Colors.blue),
+                                  tooltip: 'Ver todos los datos extraídos',
+                                  onPressed: () => _showRecordDetails(record),
+                                ),
+                              ),
                             ],
                           );
                         },
@@ -462,6 +470,216 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               Navigator.pop(context);
             },
             child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showRecordDetails(ITVRecord record) async {
+    final dateFormat = DateFormat('dd/MM/yyyy');
+    final numberFormat = NumberFormat('#,##0', 'es_ES');
+    
+    return showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        child: Container(
+          width: 800,
+          constraints: const BoxConstraints(maxHeight: 700),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                color: Colors.blue.shade900,
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: Colors.white, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Datos completos extraídos: ${record.matricula}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildDetailSection('Identificación del Vehículo', [
+                        _buildDetailRow('Matrícula', record.matricula),
+                        _buildDetailRow('Bastidor', record.bastidor ?? 'No disponible'),
+                        _buildDetailRow('Marca', record.marca ?? 'No disponible'),
+                        _buildDetailRow('Modelo', record.modelo ?? 'No disponible'),
+                        _buildDetailRow('Tipo de Vehículo', record.tipoVehiculo ?? 'No disponible'),
+                        _buildDetailRow('MMA', record.mma != null ? '${numberFormat.format(record.mma)} kg' : 'No disponible'),
+                      ]),
+                      const Divider(height: 32, thickness: 2),
+                      _buildDetailSection('Titularidad y Contrato', [
+                        _buildDetailRow('Titular Actual', record.titular ?? 'No disponible'),
+                        _buildDetailRow('CIF/NIF', record.cif ?? 'No disponible'),
+                        _buildDetailRow('Renting', record.renting ?? 'No'),
+                        if (record.arrendatario != null)
+                          _buildDetailRow('Arrendatario', record.arrendatario!),
+                        if (record.periodoArrendamiento != null)
+                          _buildDetailRow('Periodo Arrendamiento', record.periodoArrendamiento!),
+                      ]),
+                      const Divider(height: 32, thickness: 2),
+                      _buildDetailSection('Datos TRA020 (Validación 6 pasos)', [
+                        _buildDetailRow('Fecha penúltima ITV', 
+                          record.fechaPenultima != null ? dateFormat.format(record.fechaPenultima!) : 'N/A'),
+                        _buildDetailRow('Lectura km penúltima', 
+                          record.kmPenultima != null ? '${numberFormat.format(record.kmPenultima)} km' : 'N/A'),
+                        _buildDetailRow('Fecha última ITV', 
+                          record.fechaUltima != null ? dateFormat.format(record.fechaUltima!) : 'N/A'),
+                        _buildDetailRow('Lectura km última', 
+                          record.kmUltima != null ? '${numberFormat.format(record.kmUltima)} km' : 'N/A'),
+                        _buildDetailRow('Días entre ITVs', record.diasEntre?.toString() ?? 'N/A'),
+                        _buildDetailRow('km ITV (diferencia)', 
+                          record.kmItv != null ? '${numberFormat.format(record.kmItv)} km' : 'N/A'),
+                        _buildDetailRow('km 1 año (extrapolado)', 
+                          record.km1Anio != null ? '${numberFormat.format(record.km1Anio)} km/año' : 'N/A'),
+                        _buildDetailRow('km internacionales', '${numberFormat.format(record.kmInt)} km'),
+                        _buildDetailRow('km nacionales', '${numberFormat.format(record.kmNac)} km'),
+                      ]),
+                      const Divider(height: 32, thickness: 2),
+                      _buildDetailSection('Resultado de Validación', [
+                        _buildDetailRow('Estado', 
+                          record.elegible ? '✅ Elegible para CAE' : '❌ No elegible',
+                          valueColor: record.elegible ? Colors.green : Colors.red,
+                          bold: true),
+                        _buildDetailRow('Comentarios', record.comentarios.isNotEmpty ? record.comentarios : 'Sin comentarios'),
+                      ]),
+                      if (record.inspecciones.isNotEmpty) ...[
+                        const Divider(height: 32, thickness: 2),
+                        _buildDetailSection('Historial completo de ITVs (${record.inspecciones.length} registros)', []),
+                        const SizedBox(height: 12),
+                        ...record.inspecciones.map((insp) => Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: ListTile(
+                            leading: Icon(
+                              insp.resultado.contains('FAVORABLE') ? Icons.check_circle : Icons.cancel,
+                              color: insp.resultado.contains('FAVORABLE') ? Colors.green : Colors.red,
+                            ),
+                            title: Text(
+                              '${dateFormat.format(insp.fecha)} - ${numberFormat.format(insp.km)} km',
+                              style: const TextStyle(fontWeight: FontWeight.bold),
+                            ),
+                            subtitle: Text('Resultado: ${insp.resultado}\nEstación: ${insp.estacion}'),
+                            dense: true,
+                          ),
+                        )),
+                      ],
+                      if (record.historialTitulares.isNotEmpty) ...[
+                        const Divider(height: 32, thickness: 2),
+                        _buildDetailSection('Historial de Titulares (${record.historialTitulares.length} cambios)', []),
+                        const SizedBox(height: 12),
+                        ...record.historialTitulares.map((hist) {
+                          final fechaInicio = hist['fechaInicio'] as DateTime?;
+                          final fechaFin = hist['fechaFin'] as DateTime?;
+                          final tipo = hist['tipo'] as String?;
+                          final titular = hist['titular'] as String?;
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            child: ListTile(
+                              leading: const Icon(Icons.person, color: Colors.blue),
+                              title: Text(titular ?? 'Titular no especificado'),
+                              subtitle: Text(
+                                'Desde: ${fechaInicio != null ? dateFormat.format(fechaInicio) : "?"} '
+                                'hasta: ${fechaFin != null ? dateFormat.format(fechaFin) : "actualidad"}\n'
+                                'Tipo: ${tipo ?? "No especificado"}',
+                              ),
+                              dense: true,
+                            ),
+                          );
+                        }),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  border: Border(top: BorderSide(color: Colors.grey.shade300)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(context),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue.shade900,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                      ),
+                      child: const Text('Cerrar'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDetailSection(String title, List<Widget> children) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Colors.blue.shade900,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ...children,
+      ],
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value, {Color? valueColor, bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 220,
+            child: Text(
+              '$label:',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.grey.shade700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                color: valueColor ?? Colors.black87,
+                fontWeight: bold ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
           ),
         ],
       ),

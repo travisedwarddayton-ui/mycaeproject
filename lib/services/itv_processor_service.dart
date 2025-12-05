@@ -310,6 +310,27 @@ class ITVProcessorService {
     int? kmItv,
     int? km1Anio,
   }) {
+    // Convert renting boolean to string for display
+    final rentingValue = data['renting'];
+    String? rentingStr;
+    if (rentingValue is bool) {
+      rentingStr = rentingValue ? 'Sí' : 'No';
+    } else if (rentingValue != null) {
+      rentingStr = rentingValue.toString();
+    }
+    
+    // Combine rental period dates for display
+    final periodoInicio = data['periodoArrendamientoInicio'];
+    final periodoFin = data['periodoArrendamientoFin'];
+    String? periodoStr;
+    if (periodoInicio != null && periodoFin != null) {
+      periodoStr = 'Desde $periodoInicio hasta $periodoFin';
+    } else if (periodoInicio != null) {
+      periodoStr = 'Desde $periodoInicio';
+    } else if (periodoFin != null) {
+      periodoStr = 'Hasta $periodoFin';
+    }
+    
     return ITVRecord(
       matricula: data['matricula'] ?? '',
       fechaPenultima: penultima?.fecha,
@@ -329,9 +350,9 @@ class ITVProcessorService {
       modelo: data['modelo'],
       tipoVehiculo: data['tipoVehiculo'],
       mma: data['mma'],
-      renting: data['renting'],
+      renting: rentingStr,
       arrendatario: data['arrendatario'],
-      periodoArrendamiento: data['periodoArrendamiento'],
+      periodoArrendamiento: periodoStr,
       historialTitulares: data['historialTitulares'] ?? [],
       bajas: data['bajas'] ?? [],
       inspecciones: data['inspecciones'] ?? [],
