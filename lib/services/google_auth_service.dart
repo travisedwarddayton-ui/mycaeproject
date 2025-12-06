@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 
 /// Service for handling Google Sign-In authentication
 /// Uses Firebase Auth + Google Sign-In plugin for secure OAuth 2.0 flow
+/// 
+/// IMPORTANT: On Web, uses Firebase popup method directly for better compatibility
 class GoogleAuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn(
@@ -17,6 +19,50 @@ class GoogleAuthService {
     try {
       if (kDebugMode) {
         debugPrint('🔐 Google Auth: Starting sign-in flow...');
+      }
+
+      // WEB PLATFORM: Use Firebase popup directly (works better on web)
+      if (kIsWeb) {
+        if (kDebugMode) {
+          debugPrint('🌐 Web platform detected - using Firebase popup');
+        }
+        
+        // Create Google provider
+        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
+        googleProvider.addScope('email');
+        googleProvider.addScope('profile');
+        
+        if (kDebugMode) {
+          debugPrint('📱 Triggering Google Sign-In popup...');
+        }
+        
+        // Use Firebase popup for web
+        final UserCredential userCredential = await _auth.signInWithPopup(googleProvider);
+        final User? user = userCredential.user;
+        
+        if (user == null) {
+          throw Exception('Failed to get user data from Firebase');
+        }
+        
+        if (kDebugMode) {
+          debugPrint('✅ Google Auth: Firebase sign-in successful!');
+          debugPrint('   User ID: ${user.uid}');
+          debugPrint('   Email: ${user.email}');
+          debugPrint('   Name: ${user.displayName}');
+        }
+        
+        // Return user data
+        return {
+          'uid': user.uid,
+          'email': user.email ?? '',
+          'name': user.displayName ?? 'Usuario Google',
+          'photoUrl': user.photoURL ?? '',
+        };
+      }
+      
+      // MOBILE PLATFORM: Use google_sign_in package (native flow)
+      if (kDebugMode) {
+        debugPrint('📱 Mobile platform detected - using google_sign_in package');
       }
 
       // Trigger Google Sign-In flow
