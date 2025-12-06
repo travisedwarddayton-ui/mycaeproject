@@ -2,11 +2,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/foundation.dart';
+import 'google_auth_web_bridge.dart';
 
 /// Service for handling Google Sign-In authentication
 /// Uses Firebase Auth + Google Sign-In plugin for secure OAuth 2.0 flow
 /// 
-/// IMPORTANT: On Web, uses Firebase popup method directly for better compatibility
+/// IMPORTANT: On Web, uses JavaScript bridge to avoid platform channel issues
 class GoogleAuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn(
@@ -24,54 +25,30 @@ class GoogleAuthService {
     try {
       print('🔍 Platform check: kIsWeb = $kIsWeb');
 
-      // WEB PLATFORM: Use Firebase popup directly (works better on web)
+      // WEB PLATFORM: Use JavaScript bridge (bypasses Flutter Firebase plugin)
       if (kIsWeb) {
         print('🌐 WEB PLATFORM DETECTED');
-        print('🔍 Step 1: Getting FirebaseAuth instance...');
-        print('   _auth = $_auth');
-        print('   _auth.app = ${_auth.app}');
+        print('🔍 Using Google Auth JavaScript Bridge');
+        print('   This bypasses Flutter Firebase plugin to avoid platform channel issues');
         
-        print('🔍 Step 2: Creating GoogleAuthProvider...');
-        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
-        print('✅ GoogleAuthProvider created');
+        final bridge = GoogleAuthWebBridge();
         
-        print('🔍 Step 3: Adding scopes to provider...');
-        googleProvider.addScope('email');
-        googleProvider.addScope('profile');
-        print('✅ Scopes added: email, profile');
+        if (!bridge.isAvailable()) {
+          throw Exception('Google Auth Bridge not available. Check index.html');
+        }
         
-        print('🔍 Step 4: Checking if Firebase Auth is available...');
-        print('   Firebase.apps.length: ${Firebase.apps.length}');
-        
-        print('🔍 Step 5: Calling _auth.signInWithPopup()...');
+        print('✅ Bridge is available');
+        print('🔍 Calling bridge.signInWithGoogle()...');
         print('   THIS SHOULD OPEN GOOGLE POPUP WINDOW');
         
-        final UserCredential userCredential = await _auth.signInWithPopup(googleProvider);
+        final userData = await bridge.signInWithGoogle();
         
-        print('✅ Step 6: Popup completed! Got UserCredential');
+        print('✅ Bridge returned successfully!');
+        print('   Name: ${userData['name']}');
+        print('   Email: ${userData['email']}');
+        print('   UID: ${userData['uid']}');
         
-        final User? user = userCredential.user;
-        print('🔍 Step 7: Extracting user from credential...');
-        print('   User null? ${user == null}');
-        
-        if (user == null) {
-          throw Exception('Failed to get user data from Firebase');
-        }
-        
-        if (kDebugMode) {
-          debugPrint('✅ Google Auth: Firebase sign-in successful!');
-          debugPrint('   User ID: ${user.uid}');
-          debugPrint('   Email: ${user.email}');
-          debugPrint('   Name: ${user.displayName}');
-        }
-        
-        // Return user data
-        return {
-          'uid': user.uid,
-          'email': user.email ?? '',
-          'name': user.displayName ?? 'Usuario Google',
-          'photoUrl': user.photoURL ?? '',
-        };
+        return userData;
       }
       
       // MOBILE PLATFORM: Use google_sign_in package (native flow)
