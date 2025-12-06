@@ -68,6 +68,18 @@ window.googleAuthBridge = {
     console.log('   localStorage keys:', Object.keys(localStorage));
     console.log('   localStorage.length:', localStorage.length);
     
+    // CRITICAL: Check currentUser FIRST before getRedirectResult
+    console.log('\n👤 Checking firebase.auth().currentUser FIRST:');
+    const currentUser = firebase.auth().currentUser;
+    if (currentUser) {
+      console.log('✅ currentUser EXISTS!');
+      console.log('   UID:', currentUser.uid);
+      console.log('   Email:', currentUser.email);
+      console.log('   DisplayName:', currentUser.displayName);
+    } else {
+      console.log('⚠️ currentUser is NULL');
+    }
+    
     // CRITICAL: Dump ALL localStorage values for debugging
     console.log('\n📦 localStorage COMPLETE DUMP:');
     for (let i = 0; i < localStorage.length; i++) {
@@ -118,10 +130,33 @@ window.googleAuthBridge = {
             resolve(userData);
           } else {
             console.log('\nℹ️ No redirect result (result.user is null)');
-            console.log('   This means user has NOT signed in via redirect yet');
-            console.log('   OR the redirect data has expired/been cleared');
-            console.log('======================== REDIRECT RESULT CHECK END (NO USER) ========================\n');
-            resolve(null);
+            console.log('   Redirect data may have expired or been cleared');
+            
+            // CRITICAL FALLBACK: Check currentUser if redirect result is null
+            console.log('\n🔄 FALLBACK: Checking currentUser since redirect result is null...');
+            const currentUser = firebase.auth().currentUser;
+            
+            if (currentUser) {
+              console.log('\n✅ ✅ ✅ FOUND CURRENT USER (FALLBACK)! ✅ ✅ ✅');
+              console.log('   User UID:', currentUser.uid);
+              console.log('   User email:', currentUser.email);
+              console.log('   User name:', currentUser.displayName);
+              
+              const userData = {
+                uid: currentUser.uid,
+                email: currentUser.email || '',
+                name: currentUser.displayName || 'Usuario Google',
+                photoUrl: currentUser.photoURL || ''
+              };
+              
+              console.log('\n✅ Returning currentUser data to Flutter:', JSON.stringify(userData, null, 2));
+              console.log('======================== REDIRECT RESULT CHECK END (FALLBACK SUCCESS) ========================\n');
+              resolve(userData);
+            } else {
+              console.log('\n⚠️ currentUser is ALSO null - user truly not signed in');
+              console.log('======================== REDIRECT RESULT CHECK END (NO USER) ========================\n');
+              resolve(null);
+            }
           }
         })
         .catch(error => {
