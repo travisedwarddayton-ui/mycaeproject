@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
@@ -9,12 +9,27 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
   // Initialize Firebase
-  // NOTE: Update firebase_options.dart with your actual Firebase project credentials
-  // Get them from: Firebase Console > Project Settings > Your apps > Web app
+  // NOTE: On Web, Firebase is already initialized in index.html
+  // On mobile, we need to initialize it here
   try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    if (kIsWeb) {
+      // WEB: Firebase already initialized in HTML, just verify it exists
+      print('🌐 Web platform: Using Firebase initialized in HTML');
+      if (Firebase.apps.isEmpty) {
+        print('⚠️ WARNING: Firebase not initialized in HTML, initializing now...');
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      } else {
+        print('✅ Firebase already initialized in HTML');
+      }
+    } else {
+      // MOBILE: Initialize Firebase normally
+      print('📱 Mobile platform: Initializing Firebase...');
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
     print('✅ Firebase initialized successfully!');
     print('✅ Firebase apps: ${Firebase.apps.length}');
   } catch (e) {
