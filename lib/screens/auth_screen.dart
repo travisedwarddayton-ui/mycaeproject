@@ -289,11 +289,23 @@ class _AuthScreenState extends State<AuthScreen> {
       print('✅ Data stored in localStorage');
     }
 
-    print('🔍 Step 2: Setting loading state...');
-    setState(() {
-      _isLoading = true;
-    });
-    print('✅ Loading state set');
+    // NOTE: Don't set _isLoading = true here because:
+    // - This will redirect to Google (page reload)
+    // - Loading state will persist after redirect back
+    // - Button will appear disabled when user returns
+    // Instead, just show a brief message and redirect immediately
+    
+    print('🔍 Step 2: Showing redirect message...');
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Redirigiendo a Google...'),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.blue,
+        ),
+      );
+    }
+    print('✅ Message shown');
 
     try {
       print('🔍 Step 3: Creating GoogleAuthService instance...');
@@ -347,10 +359,8 @@ class _AuthScreenState extends State<AuthScreen> {
       await FirebaseService.saveLead(leadData);
 
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-
+        // No need to set _isLoading = false since we never set it to true for redirects
+        
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('¡Autenticación con Google exitosa!'),
@@ -370,9 +380,7 @@ class _AuthScreenState extends State<AuthScreen> {
       print('❌ Error toString: ${e.toString()}');
       
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        // No need to set _isLoading = false since we never set it to true for redirects
 
         // Extract user-friendly error message
         String errorMessage = e.toString();
