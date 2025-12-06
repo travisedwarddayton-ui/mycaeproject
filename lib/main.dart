@@ -13,25 +13,20 @@ void main() async {
   // On mobile, we need to initialize it here
   try {
     if (kIsWeb) {
-      // WEB: Firebase already initialized in HTML, just verify it exists
+      // WEB: Don't initialize - use the one from HTML
       print('🌐 Web platform: Using Firebase initialized in HTML');
-      if (Firebase.apps.isEmpty) {
-        print('⚠️ WARNING: Firebase not initialized in HTML, initializing now...');
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
-      } else {
-        print('✅ Firebase already initialized in HTML');
-      }
+      print('✅ Skipping Dart Firebase initialization (using JavaScript version)');
+      // Give HTML Firebase time to fully initialize
+      await Future.delayed(const Duration(milliseconds: 100));
     } else {
       // MOBILE: Initialize Firebase normally
       print('📱 Mobile platform: Initializing Firebase...');
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
+      print('✅ Firebase initialized successfully!');
+      print('✅ Firebase apps: ${Firebase.apps.length}');
     }
-    print('✅ Firebase initialized successfully!');
-    print('✅ Firebase apps: ${Firebase.apps.length}');
   } catch (e) {
     // Firebase initialization failed - app will still work but lead storage won't
     print('❌ CRITICAL: Firebase initialization failed!');
