@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'dart:convert';
+import 'dart:html' as html;
 import '../widgets/euro_loading_indicator.dart';
 import '../services/firebase_service.dart';
 import '../services/google_auth_service.dart';
+import '../services/google_auth_web_bridge.dart';
 
 /// Authentication screen for user sign-up
 /// Appears when user clicks "Reclamar Mi Dinero" button
@@ -31,12 +34,138 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _agreedToTerms = false;
 
   @override
+  void initState() {
+    super.initState();
+    // Check for Google Auth redirect result on page load
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkGoogleAuthRedirectResult();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _companyController.dispose();
     super.dispose();
+  }
+  
+  /// Check if user just returned from Google Auth redirect
+  Future<void> _checkGoogleAuthRedirectResult() async {
+    print('🔍 Checking for Google Auth redirect result...');
+    
+    try {
+      final bridge = GoogleAuthWebBridge();
+      final userData = await bridge.checkRedirectResult();
+      
+      if (userData != null) {
+        print('✅ Found redirect result!');
+        print('   Name: ${userData['name']}');
+        print('   Email: ${userData['email']}');
+        print('   UID: ${userData['uid']}');
+        
+        // Retrieve stored vehicle data from localStorage
+        final storage = html.window.localStorage;
+        final vehicleDataJson = storage['pending_google_auth_vehicle_data'];
+        final caeResultsJson = storage['pending_google_auth_cae_results'];
+        final gdprConsent = storage['pending_google_auth_gdpr_consent'] == 'true';
+        
+        if (vehicleDataJson != null && caeResultsJson != null && gdprConsent) {
+          print('✅ Found stored vehicle data and GDPR consent');
+          
+          // Parse stored data
+          final vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
+          final caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
+          
+          // Save lead data
+          await _saveGoogleAuthLead(userData, vehicleData, caeResults);
+          
+          // Clear stored data
+          storage.remove('pending_google_auth_vehicle_data');
+          storage.remove('pending_google_auth_cae_results');
+          storage.remove('pending_google_auth_gdpr_consent');
+        } else {
+          print('⚠️ No stored vehicle data found - user may have navigated away');
+        }
+      } else {
+        print('ℹ️ No redirect result (user has not signed in with Google)');
+      }
+    } catch (e) {
+      print('❌ Error checking redirect result: $e');
+    }
+  }
+  
+  /// Save lead data after Google Auth redirect
+  Future<void> _saveGoogleAuthLead(
+    Map<String, String> userData,
+    Map<String, dynamic> vehicleData,
+    Map<String, dynamic> caeResults,
+  ) async {
+    print('💾 Saving Google Auth lead data...');
+    
+    setState(() {
+      _isLoading = true;
+    });
+    
+    try {
+      final leadData = {
+        // Account Information (from REAL Google account)
+        'name': userData['name'],
+        'email': userData['email'],
+        'phone': null,
+        'company': null,
+        'auth_method': 'google',
+        'google_uid': userData['uid'],
+        
+        // Vehicle Data
+        'vehicle_data': vehicleData,
+        
+        // CAE Evaluation Results
+        'cae_results': caeResults,
+        
+        // Metadata
+        'created_at': DateTime.now().toIso8601String(),
+        'gdpr_consent': true,
+        'gdpr_consent_date': DateTime.now().toIso8601String(),
+      };
+
+      await FirebaseService.saveLead(leadData);
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('¡Autenticación con Google exitosa!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 3),
+          ),
+        );
+
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      print('❌ Error saving Google Auth lead: $e');
+      
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al guardar los datos: $e'),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _submitForm() async {
@@ -150,6 +279,16 @@ class _AuthScreenState extends State<AuthScreen> {
     
     print('✅ GDPR accepted - proceeding');
 
+    // Store vehicle data and GDPR consent in localStorage before redirect
+    if (kIsWeb) {
+      print('💾 Storing vehicle data and GDPR consent in localStorage...');
+      final storage = html.window.localStorage;
+      storage['pending_google_auth_vehicle_data'] = jsonEncode(widget.vehicleData ?? {});
+      storage['pending_google_auth_cae_results'] = jsonEncode(widget.caeResults ?? {});
+      storage['pending_google_auth_gdpr_consent'] = 'true';
+      print('✅ Data stored in localStorage');
+    }
+
     print('🔍 Step 2: Setting loading state...');
     setState(() {
       _isLoading = true;
@@ -162,7 +301,7 @@ class _AuthScreenState extends State<AuthScreen> {
       print('✅ GoogleAuthService created');
       
       print('🔍 Step 4: Calling signInWithGoogle()...');
-      print('   This should trigger Firebase popup');
+      print('   This will redirect to Google sign-in page');
       
       final userData = await authService.signInWithGoogle();
       
