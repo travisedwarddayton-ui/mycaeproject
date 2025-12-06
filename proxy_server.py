@@ -7,7 +7,8 @@ import urllib.request
 import os
 
 PORT = 5060
-BACKEND_URL = "http://localhost:5061"
+GEMINI_BACKEND_URL = "http://localhost:5061"  # Gemini PDF extraction
+MONGODB_BACKEND_URL = "http://localhost:5062"  # MongoDB lead storage
 
 class ProxyHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -41,14 +42,22 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def proxy_request(self):
         """Proxy API requests to backend"""
         try:
-            # Forward path as-is to backend (backend expects /api/extract-pdf)
-            # Special case: /api/health → /health
-            if self.path == '/api/health':
+            # Route to appropriate backend based on endpoint
+            if self.path.startswith('/api/save-lead') or \
+               self.path.startswith('/api/leads/'):
+                # MongoDB backend for lead storage
+                backend_url = MONGODB_BACKEND_URL
+                backend_path = self.path
+            elif self.path == '/api/health':
+                # Gemini backend health check
+                backend_url = GEMINI_BACKEND_URL
                 backend_path = '/health'
             else:
+                # Gemini backend for PDF extraction
+                backend_url = GEMINI_BACKEND_URL
                 backend_path = self.path
             
-            url = f"{BACKEND_URL}{backend_path}"
+            url = f"{backend_url}{backend_path}"
             
             # Get request body for POST
             content_length = self.headers.get('Content-Length')
@@ -82,7 +91,8 @@ class ProxyHandler(SimpleHTTPRequestHandler):
 if __name__ == '__main__':
     print(f"🚀 Proxy server starting on port {PORT}...")
     print(f"   Frontend: http://0.0.0.0:{PORT}")
-    print(f"   Backend proxy: {BACKEND_URL}/api/*")
+    print(f"   Gemini Backend: {GEMINI_BACKEND_URL} (/api/extract-pdf, /api/health)")
+    print(f"   MongoDB Backend: {MONGODB_BACKEND_URL} (/api/save-lead, /api/leads/*)")
     
     server = HTTPServer(('0.0.0.0', PORT), ProxyHandler)
     server.serve_forever()
