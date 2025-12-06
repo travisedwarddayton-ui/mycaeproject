@@ -125,7 +125,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             
             print('\n✅ Data recovered from OAuth state parameter:');
             print('   vehicleData: ${vehicleData != null ? 'PRESENT' : 'NULL'}');
-            print('   caeResults: ${caeResults != null ? 'PRESENT (${caeResults?.keys})' : 'NULL'}');
+            print('   caeResults: ${caeResults != null ? 'PRESENT (${caeResults.keys})' : 'NULL'}');
             print('   gdprConsent: $gdprConsent');
             
           } catch (decodeError, decodeStack) {
@@ -144,8 +144,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           final caeResultsJson = storage['pending_google_auth_cae_results'];
           final gdprConsentStr = storage['pending_google_auth_gdpr_consent'];
           
-          print('   vehicleDataJson: ${vehicleDataJson != null ? 'EXISTS (${vehicleDataJson?.length} chars)' : 'NULL'}');
-          print('   caeResultsJson: ${caeResultsJson != null ? 'EXISTS (${caeResultsJson?.length} chars)' : 'NULL'}');
+          print('   vehicleDataJson: ${vehicleDataJson != null ? 'EXISTS (${vehicleDataJson.length} chars)' : 'NULL'}');
+          print('   caeResultsJson: ${caeResultsJson != null ? 'EXISTS (${caeResultsJson.length} chars)' : 'NULL'}');
           print('   gdprConsent: $gdprConsentStr');
           
           if (vehicleDataJson != null && caeResultsJson != null && gdprConsentStr == 'true') {
