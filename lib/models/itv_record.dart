@@ -87,12 +87,12 @@ class ITVRecord {
     // Use the integrated CAECalculator class
     final results = CAECalculator.calculateAll(this);
     
-    // Return formatted results
+    // Return formatted results - FIXED: Changed 'results' to 'measures' for consistency
     return {
       'categoria': tipoVehiculo ?? 'Desconocido',
       'km_anual': km1Anio ?? 0,
       'eligible': results.isNotEmpty,
-      'results': results,
+      'measures': results,  // Changed from 'results' to 'measures'
     };
   }
   
