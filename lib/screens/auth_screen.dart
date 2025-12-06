@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import '../widgets/euro_loading_indicator.dart';
 import '../services/firebase_service.dart';
+import '../services/google_auth_service.dart';
 
 /// Authentication screen for user sign-up
 /// Appears when user clicks "Reclamar Mi Dinero" button
@@ -143,22 +145,35 @@ class _AuthScreenState extends State<AuthScreen> {
     });
 
     try {
-      // TODO: Implement actual Google Sign-In
-      // For now, simulate successful Google authentication
-      await Future.delayed(const Duration(seconds: 2));
+      // ✅ REAL Google Sign-In implementation
+      if (kDebugMode) {
+        debugPrint('🔐 Auth Screen: Starting Google Sign-In...');
+      }
       
-      // Simulate Google user data
-      final googleUserName = 'Usuario Google';
-      final googleUserEmail = 'usuario@gmail.com';
+      final authService = GoogleAuthService();
+      final userData = await authService.signInWithGoogle();
+      
+      if (kDebugMode) {
+        debugPrint('✅ Auth Screen: Got user data from Google:');
+        debugPrint('   Name: ${userData['name']}');
+        debugPrint('   Email: ${userData['email']}');
+        debugPrint('   UID: ${userData['uid']}');
+      }
+      
+      // Extract real Google user data
+      final googleUserName = userData['name'] ?? 'Usuario Google';
+      final googleUserEmail = userData['email'] ?? '';
+      final googleUserId = userData['uid'] ?? '';
 
       // Save lead data to Firebase Firestore
       final leadData = {
-        // Account Information (from Google)
+        // Account Information (from REAL Google account)
         'name': googleUserName,
         'email': googleUserEmail,
         'phone': null, // Google doesn't provide phone by default
         'company': null,
         'auth_method': 'google',
+        'google_uid': googleUserId, // Store Google UID for tracking
         
         // Vehicle Data
         'vehicle_data': widget.vehicleData ?? {},
@@ -196,7 +211,20 @@ class _AuthScreenState extends State<AuthScreen> {
         });
 
         // Extract user-friendly error message
-        String errorMessage = 'Error al autenticar con Google';
+        String errorMessage = e.toString();
+        
+        // Handle specific error messages from GoogleAuthService
+        if (errorMessage.contains('cancelled by user')) {
+          errorMessage = 'Inicio de sesión cancelado';
+        } else if (errorMessage.contains('cuenta con este email')) {
+          errorMessage = 'Ya existe una cuenta con este email';
+        } else if (errorMessage.contains('no está habilitado')) {
+          errorMessage = 'Google Sign-In no está habilitado. Contacte al administrador';
+        } else if (errorMessage.contains('conexión')) {
+          errorMessage = 'Error de conexión. Verifica tu internet';
+        } else {
+          errorMessage = 'Error al autenticar con Google';
+        }
         if (e.toString().contains('Firebase no está configurado')) {
           errorMessage = 'Sistema temporalmente no disponible. Por favor, inténtelo más tarde o contacte con nosotros directamente.';
         }
