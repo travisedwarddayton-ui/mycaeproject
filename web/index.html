@@ -73,6 +73,31 @@
   
   <!-- Google Auth Bridge - Pure JavaScript solution -->
   <script src="google_auth_bridge.js"></script>
+  
+  <!-- Global error handler to catch and log Flutter initialization errors -->
+  <script>
+    window.addEventListener('error', function(event) {
+      console.error('🚨 Global Error Caught:', {
+        message: event.message,
+        filename: event.filename,
+        lineno: event.lineno,
+        colno: event.colno,
+        error: event.error
+      });
+      
+      // Don't prevent default - let Flutter handle it
+      return false;
+    });
+    
+    window.addEventListener('unhandledrejection', function(event) {
+      console.error('🚨 Unhandled Promise Rejection:', {
+        reason: event.reason,
+        promise: event.promise
+      });
+    });
+    
+    console.log('✅ Global error handlers installed');
+  </script>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
