@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Google Sign-In Test - CAE Express</title>
+    <meta charset="UTF-8">
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #1976d2;
+        }
+        .status {
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .success {
+            background: #4caf50;
+            color: white;
+        }
+        .error {
+            background: #f44336;
+            color: white;
+        }
+        .info {
+            background: #2196f3;
+            color: white;
+        }
+        button {
+            background: #1976d2;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #1565c0;
+        }
+        #console-log {
+            background: #263238;
+            color: #aed581;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            margin-top: 20px;
+        }
+        .log-entry {
+            margin: 5px 0;
+            padding: 5px;
+            border-left: 3px solid #4caf50;
+        }
+        .log-error {
+            border-left-color: #f44336;
+            color: #ef5350;
+        }
+        .log-warn {
+            border-left-color: #ff9800;
+            color: #ffb74d;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Google Sign-In Test - CAE Express TRA020</h1>
+        
+        <div class="status info">
+            <p>✅ Firebase Project: <strong>cae-express-tra020</strong></p>
+            <p>✅ Google Provider: <strong>Enabled</strong> (from screenshot)</p>
+            <p>🔍 Testing: <strong>Google Sign-In Integration</strong></p>
+        </div>
+
+        <button id="test-signin" onclick="testGoogleSignIn()">
+            🚀 Test Google Sign-In
+        </button>
+
+        <div id="status-message"></div>
+
+        <div id="console-log">
+            <div class="log-entry">📋 Console Output:</div>
+            <div class="log-entry">Waiting for test...</div>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+
+    <script>
+        // Firebase configuration for cae-express-tra020
+        const firebaseConfig = {
+            apiKey: 'REDACTED_GOOGLE_KEY',
+            authDomain: 'cae-express-tra020.firebaseapp.com',
+            projectId: 'cae-express-tra020',
+            storageBucket: 'cae-express-tra020.firebasestorage.app',
+            messagingSenderId: '1036308589840',
+            appId: '1:1036308589840:web:4a13356562389171078995',
+            measurementId: 'G-6WYP0Z23R7'
+        };
+
+        // Initialize Firebase
+        let app, auth;
+        let consoleLog = [];
+
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = `[${timestamp}] ${message}`;
+            consoleLog.push({message: logEntry, type: type});
+            
+            console.log(message);
+            
+            const logDiv = document.getElementById('console-log');
+            const logClass = type === 'error' ? 'log-error' : type === 'warn' ? 'log-warn' : 'log-entry';
+            logDiv.innerHTML += `<div class="${logClass}">${logEntry}</div>`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('status-message');
+            statusDiv.className = `status ${type}`;
+            statusDiv.innerHTML = `<p>${message}</p>`;
+        }
+
+        // Initialize Firebase on page load
+        try {
+            log('🔥 Initializing Firebase...');
+            app = firebase.initializeApp(firebaseConfig);
+            auth = firebase.auth();
+            log('✅ Firebase initialized successfully!', 'info');
+            log(`📍 Auth Domain: ${firebaseConfig.authDomain}`, 'info');
+            log(`📍 Project ID: ${firebaseConfig.projectId}`, 'info');
+            showStatus('✅ Firebase initialized successfully!', 'success');
+        } catch (error) {
+            log(`❌ Firebase initialization error: ${error.message}`, 'error');
+            showStatus(`❌ Firebase initialization failed: ${error.message}`, 'error');
+        }
+
+        // Test Google Sign-In
+        async function testGoogleSignIn() {
+            log('🚀 Starting Google Sign-In test...');
+            showStatus('⏳ Testing Google Sign-In...', 'info');
+
+            try {
+                // Check if auth is ready
+                if (!auth) {
+                    throw new Error('Firebase Auth not initialized');
+                }
+
+                log('🔐 Creating Google Auth Provider...');
+                const provider = new firebase.auth.GoogleAuthProvider();
+                provider.addScope('email');
+                provider.addScope('profile');
+                log('✅ Google Auth Provider created');
+
+                log('📱 Triggering Google Sign-In popup...');
+                log('⚠️ Please check for popup window!');
+                
+                const result = await auth.signInWithPopup(provider);
+                
+                log('✅ Google Sign-In successful!', 'info');
+                log(`👤 User: ${result.user.displayName}`, 'info');
+                log(`📧 Email: ${result.user.email}`, 'info');
+                log(`🆔 UID: ${result.user.uid}`, 'info');
+                
+                showStatus(`✅ Success! Signed in as: ${result.user.email}`, 'success');
+
+                // Get user token
+                const token = await result.user.getIdToken();
+                log(`🔑 ID Token obtained (length: ${token.length})`, 'info');
+
+            } catch (error) {
+                log(`❌ Google Sign-In error: ${error.code}`, 'error');
+                log(`❌ Error message: ${error.message}`, 'error');
+                
+                if (error.code === 'auth/popup-closed-by-user') {
+                    showStatus('❌ Popup closed by user. Please try again.', 'error');
+                } else if (error.code === 'auth/unauthorized-domain') {
+                    log('❌ UNAUTHORIZED DOMAIN ERROR!', 'error');
+                    log(`Current domain needs to be authorized in Firebase Console`, 'error');
+                    log(`Domain: ${window.location.hostname}`, 'error');
+                    showStatus(`❌ Domain not authorized! Add "${window.location.hostname}" to Firebase Console > Authentication > Settings > Authorized domains`, 'error');
+                } else if (error.code === 'auth/operation-not-allowed') {
+                    showStatus('❌ Google Sign-In not enabled in Firebase Console', 'error');
+                } else if (error.code === 'auth/popup-blocked') {
+                    showStatus('❌ Popup blocked by browser. Please allow popups.', 'error');
+                } else {
+                    showStatus(`❌ Error: ${error.message}`, 'error');
+                }
+                
+                console.error('Full error:', error);
+            }
+        }
+
+        // Monitor auth state
+        auth.onAuthStateChanged((user) => {
+            if (user) {
+                log(`🔓 Auth state: User signed in - ${user.email}`, 'info');
+            } else {
+                log('🔒 Auth state: No user signed in', 'warn');
+            }
+        });
+
+        log('✨ Test page ready! Click "Test Google Sign-In" button to start.');
+    </script>
+</body>
+</html>
