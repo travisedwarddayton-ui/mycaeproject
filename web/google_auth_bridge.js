@@ -11,11 +11,12 @@
 
 window.googleAuthBridge = {
   /**
-   * Sign in with Google using Firebase popup
-   * Returns a Promise that resolves with user data
+   * Sign in with Google using Firebase REDIRECT (more reliable than popup)
+   * Uses redirect flow to avoid popup blockers and internal errors
    */
   signIn: function() {
-    console.log('🌐 Google Auth Bridge: Starting sign-in...');
+    console.log('🌐 Google Auth Bridge: Starting sign-in with REDIRECT...');
+    console.log('   Using redirect instead of popup for better reliability');
     
     return new Promise((resolve, reject) => {
       // Check if Firebase is loaded
@@ -31,17 +32,51 @@ window.googleAuthBridge = {
         provider.addScope('email');
         provider.addScope('profile');
         
-        console.log('🔍 Calling firebase.auth().signInWithPopup()...');
+        console.log('🔍 Calling firebase.auth().signInWithRedirect()...');
+        console.log('   This will redirect to Google sign-in page');
         
-        // Trigger the popup
-        firebase.auth().signInWithPopup(provider)
-          .then(result => {
+        // Trigger the redirect (doesn't return Promise with user data)
+        firebase.auth().signInWithRedirect(provider)
+          .then(() => {
+            console.log('✅ Redirect initiated successfully');
+            // The page will redirect now, so we resolve immediately
+            // Result will be checked when page reloads
+            resolve({ redirecting: true });
+          })
+          .catch(error => {
+            console.error('❌ Firebase redirect error:', error);
+            console.error('   Error code:', error.code);
+            console.error('   Error message:', error.message);
+            reject(new Error(error.message || 'Error de autenticación'));
+          });
+          
+      } catch (error) {
+        console.error('❌ Bridge error:', error);
+        reject(error);
+      }
+    });
+  },
+  
+  /**
+   * Get redirect result after user returns from Google sign-in
+   * Call this on page load to check if user just signed in
+   */
+  getRedirectResult: function() {
+    console.log('🔍 Checking for redirect result...');
+    
+    return new Promise((resolve, reject) => {
+      if (typeof firebase === 'undefined') {
+        reject(new Error('Firebase SDK not loaded'));
+        return;
+      }
+      
+      firebase.auth().getRedirectResult()
+        .then(result => {
+          if (result.user) {
             const user = result.user;
-            
-            console.log('✅ Popup sign-in successful!');
+            console.log('✅ Redirect sign-in successful!');
             console.log('   User:', user.email);
             
-            // Return user data
             const userData = {
               uid: user.uid,
               email: user.email || '',
@@ -50,25 +85,15 @@ window.googleAuthBridge = {
             };
             
             resolve(userData);
-          })
-          .catch(error => {
-            console.error('❌ Firebase popup error:', error);
-            console.error('   Error code:', error.code);
-            console.error('   Error message:', error.message);
-            
-            if (error.code === 'auth/popup-blocked') {
-              reject(new Error('popup-blocked: El navegador bloqueó la ventana emergente. Por favor, permita ventanas emergentes para este sitio.'));
-            } else if (error.code === 'auth/popup-closed-by-user') {
-              reject(new Error('cancelled: Inicio de sesión cancelado por el usuario'));
-            } else {
-              reject(new Error(error.message || 'Error de autenticación'));
-            }
-          });
-          
-      } catch (error) {
-        console.error('❌ Bridge error:', error);
-        reject(error);
-      }
+          } else {
+            console.log('ℹ️ No redirect result (user has not signed in yet)');
+            resolve(null);
+          }
+        })
+        .catch(error => {
+          console.error('❌ Redirect result error:', error);
+          reject(error);
+        });
     });
   },
   

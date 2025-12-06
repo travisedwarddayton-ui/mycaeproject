@@ -6,10 +6,11 @@ import 'package:flutter/foundation.dart';
 /// Web-specific Google Auth using JavaScript bridge
 /// Bypasses Flutter's Firebase plugin to avoid platform channel issues
 class GoogleAuthWebBridge {
-  /// Sign in with Google using the JavaScript bridge
-  /// Returns a map with user data: {name, email, uid}
+  /// Sign in with Google using REDIRECT flow (more reliable)
+  /// This will redirect to Google, then return to this page
   Future<Map<String, String>> signInWithGoogle() async {
-    print('🌐 Using Google Auth Bridge (pure JavaScript)');
+    print('🌐 Using Google Auth Bridge with REDIRECT (pure JavaScript)');
+    print('   Redirect is more reliable than popup');
     
     try {
       // Check if bridge is available
@@ -31,10 +32,10 @@ class GoogleAuthWebBridge {
         throw Exception('Firebase not available in JavaScript');
       }
       
-      print('🔍 Calling bridge.signIn()...');
-      print('   This will open Google popup using pure JavaScript');
+      print('🔍 Calling bridge.signIn() with redirect...');
+      print('   This will redirect to Google sign-in page');
       
-      // Call the signIn method - it returns a JavaScript Promise
+      // Call the signIn method - it will trigger redirect
       final jsPromise = bridge.callMethod('signIn');
       
       // Convert JavaScript Promise to Dart Future
@@ -42,28 +43,17 @@ class GoogleAuthWebBridge {
       
       // Handle promise resolution
       void successCallback(dynamic result) {
-        print('✅ JavaScript bridge returned success!');
+        print('✅ Redirect initiated!');
+        print('   Page will redirect to Google now...');
         
-        try {
-          // Convert JavaScript object to Dart map
-          final jsObject = result as js.JsObject;
-          final userData = {
-            'uid': jsObject['uid'].toString(),
-            'email': jsObject['email'].toString(),
-            'name': jsObject['name'].toString(),
-            'photoUrl': jsObject['photoUrl'].toString(),
-          };
-          
-          print('✅ User data from bridge:');
-          print('   Name: ${userData['name']}');
-          print('   Email: ${userData['email']}');
-          print('   UID: ${userData['uid']}');
-          
-          completer.complete(userData);
-        } catch (e) {
-          print('❌ Error converting result: $e');
-          completer.completeError(e);
-        }
+        // For redirect, we get { redirecting: true }
+        // The actual user data will be retrieved after redirect returns
+        completer.complete({
+          'uid': 'redirecting',
+          'email': 'redirecting',
+          'name': 'Redirecting to Google...',
+          'photoUrl': '',
+        });
       }
       
       // Handle promise rejection
@@ -71,17 +61,7 @@ class GoogleAuthWebBridge {
         print('❌ JavaScript bridge returned error');
         print('❌ Error: $error');
         
-        final errorMessage = error.toString();
-        
-        if (errorMessage.contains('popup-blocked')) {
-          completer.completeError(Exception(
-            'El navegador bloqueó la ventana emergente. Por favor, permita ventanas emergentes para este sitio.'
-          ));
-        } else if (errorMessage.contains('cancelled')) {
-          completer.completeError(Exception('Inicio de sesión cancelado'));
-        } else {
-          completer.completeError(Exception('Error de autenticación: $error'));
-        }
+        completer.completeError(Exception('Error al iniciar sesión: $error'));
       }
       
       // Attach callbacks to promise
@@ -96,6 +76,64 @@ class GoogleAuthWebBridge {
       print('❌ Google Auth Bridge error: $e');
       print('❌ Error type: ${e.runtimeType}');
       rethrow;
+    }
+  }
+  
+  /// Check for redirect result (call on app startup)
+  Future<Map<String, String>?> checkRedirectResult() async {
+    print('🔍 Checking for Google Auth redirect result...');
+    
+    try {
+      if (!isAvailable()) {
+        return null;
+      }
+      
+      final bridge = js.context['googleAuthBridge'];
+      final jsPromise = bridge.callMethod('getRedirectResult');
+      
+      final completer = Completer<Map<String, String>?>();
+      
+      void successCallback(dynamic result) {
+        if (result == null) {
+          print('ℹ️ No redirect result');
+          completer.complete(null);
+          return;
+        }
+        
+        try {
+          final jsObject = result as js.JsObject;
+          final userData = {
+            'uid': jsObject['uid'].toString(),
+            'email': jsObject['email'].toString(),
+            'name': jsObject['name'].toString(),
+            'photoUrl': jsObject['photoUrl'].toString(),
+          };
+          
+          print('✅ Redirect result found!');
+          print('   Name: ${userData['name']}');
+          print('   Email: ${userData['email']}');
+          
+          completer.complete(userData);
+        } catch (e) {
+          print('❌ Error converting redirect result: $e');
+          completer.complete(null);
+        }
+      }
+      
+      void errorCallback(dynamic error) {
+        print('❌ Redirect result error: $error');
+        completer.complete(null);
+      }
+      
+      final promise = jsPromise as js.JsObject;
+      promise.callMethod('then', [js.allowInterop(successCallback)]);
+      promise.callMethod('catch', [js.allowInterop(errorCallback)]);
+      
+      return await completer.future;
+      
+    } catch (e) {
+      print('❌ Check redirect result error: $e');
+      return null;
     }
   }
   
