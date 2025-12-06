@@ -1,0 +1,11 @@
+// MongoDB Compatibility Mode Security Rules
+// For cae-express-tra020 Firestore database
+
+{
+  "rules": {
+    "leads": {
+      ".read": false,
+      ".write": "newData.child('gdpr_consent').val() === true"
+    }
+  }
+}
