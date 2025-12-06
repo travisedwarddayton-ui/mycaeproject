@@ -62,20 +62,49 @@ window.googleAuthBridge = {
    * Call this on page load to check if user just signed in
    */
   getRedirectResult: function() {
+    console.log('======================== REDIRECT RESULT CHECK START ========================');
     console.log('🔍 Checking for redirect result...');
+    console.log('   Current URL:', window.location.href);
+    console.log('   localStorage keys:', Object.keys(localStorage));
+    console.log('   localStorage.length:', localStorage.length);
+    
+    // CRITICAL: Dump ALL localStorage values for debugging
+    console.log('\n📦 localStorage COMPLETE DUMP:');
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      const value = localStorage.getItem(key);
+      console.log(`   [${i}] ${key} = ${value ? value.substring(0, 100) : 'null'}...`);
+    }
     
     return new Promise((resolve, reject) => {
       if (typeof firebase === 'undefined') {
+        console.error('❌ Firebase SDK not loaded');
         reject(new Error('Firebase SDK not loaded'));
         return;
       }
       
+      console.log('\n🔍 Calling firebase.auth().getRedirectResult()...');
+      console.log('   Firebase version:', firebase.SDK_VERSION || 'unknown');
+      console.log('   Firebase app:', firebase.app().name);
+      
       firebase.auth().getRedirectResult()
         .then(result => {
+          console.log('\n📋 getRedirectResult() COMPLETE RESPONSE:');
+          console.log('   result:', result);
+          console.log('   result.user:', result.user);
+          console.log('   result.credential:', result.credential);
+          console.log('   result.operationType:', result.operationType);
+          console.log('   result.additionalUserInfo:', result.additionalUserInfo);
+          
           if (result.user) {
             const user = result.user;
-            console.log('✅ Redirect sign-in successful!');
-            console.log('   User:', user.email);
+            console.log('\n✅ ✅ ✅ REDIRECT SIGN-IN SUCCESSFUL! ✅ ✅ ✅');
+            console.log('   User UID:', user.uid);
+            console.log('   User email:', user.email);
+            console.log('   User name:', user.displayName);
+            console.log('   User photoURL:', user.photoURL);
+            console.log('   User emailVerified:', user.emailVerified);
+            console.log('   User phoneNumber:', user.phoneNumber);
             
             const userData = {
               uid: user.uid,
@@ -84,14 +113,24 @@ window.googleAuthBridge = {
               photoUrl: user.photoURL || ''
             };
             
+            console.log('\n✅ Returning user data to Flutter:', JSON.stringify(userData, null, 2));
+            console.log('======================== REDIRECT RESULT CHECK END (SUCCESS) ========================\n');
             resolve(userData);
           } else {
-            console.log('ℹ️ No redirect result (user has not signed in yet)');
+            console.log('\nℹ️ No redirect result (result.user is null)');
+            console.log('   This means user has NOT signed in via redirect yet');
+            console.log('   OR the redirect data has expired/been cleared');
+            console.log('======================== REDIRECT RESULT CHECK END (NO USER) ========================\n');
             resolve(null);
           }
         })
         .catch(error => {
-          console.error('❌ Redirect result error:', error);
+          console.error('\n❌ ❌ ❌ REDIRECT RESULT ERROR! ❌ ❌ ❌');
+          console.error('   Error:', error);
+          console.error('   Error code:', error.code);
+          console.error('   Error message:', error.message);
+          console.error('   Error stack:', error.stack);
+          console.log('======================== REDIRECT RESULT CHECK END (ERROR) ========================\n');
           reject(error);
         });
     });

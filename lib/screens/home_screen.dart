@@ -41,52 +41,127 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   
   /// Check if user just returned from Google Auth redirect
   Future<void> _checkGoogleAuthRedirectResult() async {
+    print('\n════════════════════════════════════════════════════════════════════');
     print('🏠 HomeScreen: Checking for Google Auth redirect result...');
+    print('════════════════════════════════════════════════════════════════════');
+    print('   Current URL: ${html.window.location.href}');
+    print('   Current path: ${html.window.location.pathname}');
+    print('   Current search: ${html.window.location.search}');
+    print('   Current hash: ${html.window.location.hash}');
+    
+    // Check localStorage FIRST - DUMP EVERYTHING
+    final storage = html.window.localStorage;
+    print('\n📦 localStorage COMPLETE INSPECTION:');
+    print('   Total keys: ${storage.length}');
+    print('   All keys: ${storage.keys.toList()}');
+    print('   vehicle_data exists: ${storage.containsKey('pending_google_auth_vehicle_data')}');
+    print('   cae_results exists: ${storage.containsKey('pending_google_auth_cae_results')}');
+    print('   gdpr_consent exists: ${storage.containsKey('pending_google_auth_gdpr_consent')}');
+    
+    // Dump ALL values
+    for (var key in storage.keys) {
+      final value = storage[key];
+      if (key.contains('google') || key.contains('pending')) {
+        print('   [$key] = ${value?.substring(0, 100) ?? 'null'}...');
+      }
+    }
+    
+    if (storage.containsKey('pending_google_auth_vehicle_data')) {
+      print('\n📋 vehicle_data FULL CONTENT:');
+      print('   ${storage['pending_google_auth_vehicle_data']}');
+    }
+    
+    if (storage.containsKey('pending_google_auth_cae_results')) {
+      print('\n📋 cae_results FULL CONTENT:');
+      print('   ${storage['pending_google_auth_cae_results']}');
+    }
     
     try {
       final bridge = GoogleAuthWebBridge();
+      print('\n🌉 Creating GoogleAuthWebBridge instance...');
+      print('🌉 Bridge created successfully');
+      print('🌉 Calling bridge.checkRedirectResult()...');
+      
       final userData = await bridge.checkRedirectResult();
       
+      print('\n📬 Bridge.checkRedirectResult() RETURNED:');
+      print('   userData is null: ${userData == null}');
+      print('   userData type: ${userData.runtimeType}');
       if (userData != null) {
-        print('✅ HomeScreen: Found redirect result!');
+        print('   userData keys: ${userData.keys}');
+        print('   userData values: $userData');
+      }
+      
+      if (userData != null) {
+        print('\n✅ ✅ ✅ FOUND REDIRECT RESULT! ✅ ✅ ✅');
         print('   Name: ${userData['name']}');
         print('   Email: ${userData['email']}');
         print('   UID: ${userData['uid']}');
+        print('   PhotoURL: ${userData['photoUrl']}');
         
         // Retrieve stored vehicle data from localStorage
-        final storage = html.window.localStorage;
         final vehicleDataJson = storage['pending_google_auth_vehicle_data'];
         final caeResultsJson = storage['pending_google_auth_cae_results'];
         final gdprConsent = storage['pending_google_auth_gdpr_consent'] == 'true';
         
+        print('\n📦 Retrieved from localStorage:');
+        print('   vehicleDataJson: ${vehicleDataJson != null ? 'EXISTS (${vehicleDataJson?.length} chars)' : 'NULL'}');
+        print('   caeResultsJson: ${caeResultsJson != null ? 'EXISTS (${caeResultsJson?.length} chars)' : 'NULL'}');
+        print('   gdprConsent: $gdprConsent');
+        
         if (vehicleDataJson != null && caeResultsJson != null && gdprConsent) {
-          print('✅ HomeScreen: Found stored vehicle data and GDPR consent');
+          print('\n✅ All required data present! Starting parse...');
           
-          // Parse stored data
-          final vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
-          final caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
-          
-          // Save lead data
-          await _saveGoogleAuthLead(userData, vehicleData, caeResults);
-          
-          // Clear stored data
-          storage.remove('pending_google_auth_vehicle_data');
-          storage.remove('pending_google_auth_cae_results');
-          storage.remove('pending_google_auth_gdpr_consent');
-          
-          print('✅ HomeScreen: Google Auth flow completed!');
+          try {
+            // Parse stored data
+            print('🔧 Parsing vehicleDataJson...');
+            final vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
+            print('✅ vehicleData parsed: $vehicleData');
+            
+            print('🔧 Parsing caeResultsJson...');
+            final caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
+            print('✅ caeResults parsed. Keys: ${caeResults.keys}');
+            
+            // Save lead data
+            print('\n💾 💾 💾 CALLING _saveGoogleAuthLead() 💾 💾 💾');
+            print('   Passing userData: ${userData.keys}');
+            print('   Passing vehicleData: ${vehicleData.keys}');
+            print('   Passing caeResults: ${caeResults.keys}');
+            
+            await _saveGoogleAuthLead(userData, vehicleData, caeResults);
+            
+            print('\n🧹 Clearing localStorage...');
+            storage.remove('pending_google_auth_vehicle_data');
+            storage.remove('pending_google_auth_cae_results');
+            storage.remove('pending_google_auth_gdpr_consent');
+            print('✅ localStorage cleared');
+            
+            print('\n✅ ✅ ✅ GOOGLE AUTH FLOW COMPLETE! ✅ ✅ ✅');
+          } catch (parseError, parseStack) {
+            print('\n❌ ❌ ❌ PARSE ERROR! ❌ ❌ ❌');
+            print('   Error: $parseError');
+            print('   Stack: $parseStack');
+          }
         } else {
-          print('⚠️ HomeScreen: No stored vehicle data found');
-          print('   vehicleDataJson: ${vehicleDataJson != null}');
-          print('   caeResultsJson: ${caeResultsJson != null}');
-          print('   gdprConsent: $gdprConsent');
+          print('\n⚠️ ⚠️ ⚠️ MISSING DATA FROM LOCALSTORAGE! ⚠️ ⚠️ ⚠️');
+          print('   vehicleDataJson exists: ${vehicleDataJson != null}');
+          print('   caeResultsJson exists: ${caeResultsJson != null}');
+          print('   gdprConsent is true: $gdprConsent');
+          print('   >> DATA WAS LOST DURING REDIRECT! <<');
         }
       } else {
-        print('ℹ️ HomeScreen: No redirect result found');
+        print('\nℹ️ No redirect result found (userData is null)');
+        print('   >> This means user has NOT completed Google Sign-In yet <<');
       }
-    } catch (e) {
-      print('❌ HomeScreen: Error checking redirect result: $e');
+    } catch (e, stackTrace) {
+      print('\n❌ ❌ ❌ EXCEPTION IN _checkGoogleAuthRedirectResult! ❌ ❌ ❌');
+      print('   Exception: $e');
+      print('   Exception Type: ${e.runtimeType}');
+      print('   Stack trace:');
+      print('   $stackTrace');
     }
+    
+    print('════════════════════════════════════════════════════════════════════\n');
   }
   
   /// Save lead data after Google Auth redirect
@@ -95,13 +170,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     Map<String, dynamic> vehicleData,
     Map<String, dynamic> caeResults,
   ) async {
-    print('💾 HomeScreen: Saving Google Auth lead data...');
+    print('\n╔════════════════════════════════════════════════════════════════════╗');
+    print('║         SAVING GOOGLE AUTH LEAD DATA TO FIREBASE/BACKEND          ║');
+    print('╚════════════════════════════════════════════════════════════════════╝');
+    
+    print('\n📊 INPUT DATA RECEIVED:');
+    print('   userData: $userData');
+    print('   vehicleData: $vehicleData');
+    print('   caeResults keys: ${caeResults.keys}');
     
     setState(() {
       _isProcessing = true;
     });
     
     try {
+      print('\n🏗️ Building leadData object...');
+      
       final leadData = {
         // Account Information (from REAL Google account)
         'name': userData['name'],
@@ -122,16 +206,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         'gdpr_consent': true,
         'gdpr_consent_date': DateTime.now().toIso8601String(),
       };
-
-      await FirebaseService.saveLead(leadData);
       
-      print('✅ HomeScreen: Lead data saved successfully!');
+      print('\n📦 leadData COMPLETE STRUCTURE:');
+      print('   Keys: ${leadData.keys}');
+      print('   name: ${leadData['name']}');
+      print('   email: ${leadData['email']}');
+      print('   auth_method: ${leadData['auth_method']}');
+      print('   google_uid: ${leadData['google_uid']}');
+      print('   vehicle_data: ${leadData['vehicle_data']}');
+      print('   cae_results keys: ${(leadData['cae_results'] as Map).keys}');
+      print('   gdpr_consent: ${leadData['gdpr_consent']}');
+      print('   created_at: ${leadData['created_at']}');
+
+      print('\n🔥 Calling FirebaseService.saveLead()...');
+      final docId = await FirebaseService.saveLead(leadData);
+      
+      print('\n✅ ✅ ✅ LEAD DATA SAVED SUCCESSFULLY! ✅ ✅ ✅');
+      print('   Document ID: $docId');
+      print('   Email saved: ${leadData['email']}');
+      print('   Auth method: ${leadData['auth_method']}');
 
       if (mounted) {
         setState(() {
           _isProcessing = false;
         });
 
+        print('\n✅ Showing success SnackBar to user...');
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('¡Autenticación con Google exitosa! Datos guardados.'),
@@ -139,15 +239,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             duration: Duration(seconds: 5),
           ),
         );
+        print('✅ SnackBar displayed');
       }
-    } catch (e) {
-      print('❌ HomeScreen: Error saving Google Auth lead: $e');
+    } catch (e, stackTrace) {
+      print('\n❌ ❌ ❌ ERROR SAVING GOOGLE AUTH LEAD! ❌ ❌ ❌');
+      print('   Exception: $e');
+      print('   Exception Type: ${e.runtimeType}');
+      print('   Stack trace:');
+      print('   $stackTrace');
       
       if (mounted) {
         setState(() {
           _isProcessing = false;
         });
 
+        print('\n⚠️ Showing error SnackBar to user...');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error al guardar los datos: $e'),
@@ -155,8 +261,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             duration: const Duration(seconds: 6),
           ),
         );
+        print('⚠️ Error SnackBar displayed');
       }
     }
+    
+    print('╚════════════════════════════════════════════════════════════════════╝\n');
   }
 
   Future<void> _loadClients() async {
