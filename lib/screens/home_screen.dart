@@ -1089,8 +1089,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           onPressed: () async {
             // Navigate to authentication screen
             final caeCalc = _currentRecord?.caeCalculation;
-            final caeResults = caeCalc != null && caeCalc['results'] != null
-                ? caeCalc['results'] as Map<String, Map<String, dynamic>>
+            // FIXED: Changed 'results' to 'measures' - the correct key returned by calculateForRecord()
+            final caeResults = caeCalc != null && caeCalc['measures'] != null
+                ? caeCalc['measures'] as Map<String, Map<String, dynamic>>
                 : null;
                 
             final result = await Navigator.push(
