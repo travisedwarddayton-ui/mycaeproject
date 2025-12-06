@@ -112,20 +112,34 @@ class GoogleAuthWebBridge {
         
         try {
           final jsObject = result as js.JsObject;
-          final userData = {
-            'uid': jsObject['uid'].toString(),
-            'email': jsObject['email'].toString(),
-            'name': jsObject['name'].toString(),
-            'photoUrl': jsObject['photoUrl'].toString(),
+          
+          // Extract basic user data (always present)
+          final userData = <String, String>{
+            'uid': jsObject['uid']?.toString() ?? '',
+            'email': jsObject['email']?.toString() ?? '',
+            'name': jsObject['name']?.toString() ?? '',
+            'photoUrl': jsObject['photoUrl']?.toString() ?? '',
           };
+          
+          // Extract OAuth state if present (CRITICAL for data preservation)
+          if (jsObject['state'] != null) {
+            final stateValue = jsObject['state'];
+            if (stateValue != null && stateValue.toString().isNotEmpty) {
+              userData['state'] = stateValue.toString();
+              print('✅ OAuth state extracted from JavaScript!');
+              print('   State length: ${userData['state']!.length} bytes');
+            }
+          }
           
           print('✅ Redirect result found!');
           print('   Name: ${userData['name']}');
           print('   Email: ${userData['email']}');
+          print('   Has OAuth state: ${userData.containsKey('state')}');
           
           completer.complete(userData);
-        } catch (e) {
+        } catch (e, stackTrace) {
           print('❌ Error converting redirect result: $e');
+          print('   Stack trace: $stackTrace');
           completer.complete(null);
         }
       }
