@@ -82,7 +82,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       print('🌉 Bridge created successfully');
       print('🌉 Calling bridge.checkRedirectResult()...');
       
-      final userData = await bridge.checkRedirectResult();
+      // Add timeout to prevent hanging
+      final userData = await bridge.checkRedirectResult().timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          print('⏱️ TIMEOUT: checkRedirectResult() took too long (>10s)');
+          return null;
+        },
+      );
       
       print('\n📬 Bridge.checkRedirectResult() RETURNED:');
       print('   userData is null: ${userData == null}');
@@ -151,7 +158,53 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         }
       } else {
         print('\nℹ️ No redirect result found (userData is null)');
-        print('   >> This means user has NOT completed Google Sign-In yet <<');
+        print('   >> Redirect result is null, but localStorage has data! <<');
+        
+        // CRITICAL FALLBACK: Check if user is already signed in via Firebase
+        // This handles cases where getRedirectResult() returns null but auth succeeded
+        if (storage.containsKey('pending_google_auth_vehicle_data') && 
+            storage.containsKey('pending_google_auth_cae_results')) {
+          
+          print('\n🔄 FALLBACK: Checking firebase.auth().currentUser...');
+          
+          try {
+            // Use js interop to check current user directly
+            final currentUserData = await bridge.getCurrentUser();
+            
+            if (currentUserData != null) {
+              print('\n✅ ✅ ✅ FOUND CURRENT USER! ✅ ✅ ✅');
+              print('   Using currentUser instead of redirect result');
+              print('   Name: ${currentUserData['name']}');
+              print('   Email: ${currentUserData['email']}');
+              print('   UID: ${currentUserData['uid']}');
+              
+              // Process the stored data with current user info
+              final vehicleDataJson = storage['pending_google_auth_vehicle_data'];
+              final caeResultsJson = storage['pending_google_auth_cae_results'];
+              final gdprConsent = storage['pending_google_auth_gdpr_consent'] == 'true';
+              
+              if (vehicleDataJson != null && caeResultsJson != null && gdprConsent) {
+                print('\n✅ All data present via fallback! Parsing...');
+                
+                final vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
+                final caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
+                
+                print('\n💾 💾 💾 CALLING _saveGoogleAuthLead() (FALLBACK PATH) 💾 💾 💾');
+                await _saveGoogleAuthLead(currentUserData, vehicleData, caeResults);
+                
+                storage.remove('pending_google_auth_vehicle_data');
+                storage.remove('pending_google_auth_cae_results');
+                storage.remove('pending_google_auth_gdpr_consent');
+                
+                print('\n✅ ✅ ✅ GOOGLE AUTH FLOW COMPLETE (via fallback)! ✅ ✅ ✅');
+              }
+            } else {
+              print('\n⚠️ currentUser is also null - user truly not signed in');
+            }
+          } catch (fallbackError) {
+            print('\n❌ Fallback getCurrentUser() failed: $fallbackError');
+          }
+        }
       }
     } catch (e, stackTrace) {
       print('\n❌ ❌ ❌ EXCEPTION IN _checkGoogleAuthRedirectResult! ❌ ❌ ❌');

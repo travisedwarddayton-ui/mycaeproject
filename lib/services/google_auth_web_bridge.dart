@@ -137,6 +137,48 @@ class GoogleAuthWebBridge {
     }
   }
   
+  /// Get current signed-in user (fallback method)
+  Future<Map<String, String>?> getCurrentUser() async {
+    print('🔍 Getting current Firebase user...');
+    
+    try {
+      if (!isAvailable()) {
+        return null;
+      }
+      
+      final bridge = js.context['googleAuthBridge'];
+      final result = bridge.callMethod('getCurrentUser');
+      
+      if (result == null) {
+        print('ℹ️ No current user');
+        return null;
+      }
+      
+      try {
+        final jsObject = result as js.JsObject;
+        final userData = {
+          'uid': jsObject['uid'].toString(),
+          'email': jsObject['email'].toString(),
+          'name': jsObject['name'].toString(),
+          'photoUrl': jsObject['photoUrl'].toString(),
+        };
+        
+        print('✅ Current user found!');
+        print('   Name: ${userData['name']}');
+        print('   Email: ${userData['email']}');
+        
+        return userData;
+      } catch (e) {
+        print('❌ Error converting current user: $e');
+        return null;
+      }
+      
+    } catch (e) {
+      print('❌ Get current user error: $e');
+      return null;
+    }
+  }
+  
   /// Check if bridge is available
   bool isAvailable() {
     return js.context.hasProperty('googleAuthBridge');
