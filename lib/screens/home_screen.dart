@@ -82,14 +82,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       print('🌉 Bridge created successfully');
       print('🌉 Calling bridge.checkRedirectResult()...');
       
-      // Add timeout to prevent hanging
-      final userData = await bridge.checkRedirectResult().timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          print('⏱️ TIMEOUT: checkRedirectResult() took too long (>10s)');
-          return null;
-        },
-      );
+      // Check redirect result (no timeout to avoid complexity)
+      final userData = await bridge.checkRedirectResult();
       
       print('\n📬 Bridge.checkRedirectResult() RETURNED:');
       print('   userData is null: ${userData == null}');
