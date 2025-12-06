@@ -1,12 +1,16 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
+import 'dart:html' as html;
 import '../models/itv_record.dart';
 import '../services/itv_processor_service.dart';
 import '../services/cae_calculator_helper.dart';
+import '../services/firebase_service.dart';
+import '../services/google_auth_web_bridge.dart';
 import '../widgets/euro_loading_indicator.dart';
 import 'auth_screen.dart';
 
@@ -26,6 +30,133 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     _loadClients();
+    
+    // Check for Google Auth redirect result on home screen load
+    if (kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _checkGoogleAuthRedirectResult();
+      });
+    }
+  }
+  
+  /// Check if user just returned from Google Auth redirect
+  Future<void> _checkGoogleAuthRedirectResult() async {
+    print('🏠 HomeScreen: Checking for Google Auth redirect result...');
+    
+    try {
+      final bridge = GoogleAuthWebBridge();
+      final userData = await bridge.checkRedirectResult();
+      
+      if (userData != null) {
+        print('✅ HomeScreen: Found redirect result!');
+        print('   Name: ${userData['name']}');
+        print('   Email: ${userData['email']}');
+        print('   UID: ${userData['uid']}');
+        
+        // Retrieve stored vehicle data from localStorage
+        final storage = html.window.localStorage;
+        final vehicleDataJson = storage['pending_google_auth_vehicle_data'];
+        final caeResultsJson = storage['pending_google_auth_cae_results'];
+        final gdprConsent = storage['pending_google_auth_gdpr_consent'] == 'true';
+        
+        if (vehicleDataJson != null && caeResultsJson != null && gdprConsent) {
+          print('✅ HomeScreen: Found stored vehicle data and GDPR consent');
+          
+          // Parse stored data
+          final vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
+          final caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
+          
+          // Save lead data
+          await _saveGoogleAuthLead(userData, vehicleData, caeResults);
+          
+          // Clear stored data
+          storage.remove('pending_google_auth_vehicle_data');
+          storage.remove('pending_google_auth_cae_results');
+          storage.remove('pending_google_auth_gdpr_consent');
+          
+          print('✅ HomeScreen: Google Auth flow completed!');
+        } else {
+          print('⚠️ HomeScreen: No stored vehicle data found');
+          print('   vehicleDataJson: ${vehicleDataJson != null}');
+          print('   caeResultsJson: ${caeResultsJson != null}');
+          print('   gdprConsent: $gdprConsent');
+        }
+      } else {
+        print('ℹ️ HomeScreen: No redirect result found');
+      }
+    } catch (e) {
+      print('❌ HomeScreen: Error checking redirect result: $e');
+    }
+  }
+  
+  /// Save lead data after Google Auth redirect
+  Future<void> _saveGoogleAuthLead(
+    Map<String, String> userData,
+    Map<String, dynamic> vehicleData,
+    Map<String, dynamic> caeResults,
+  ) async {
+    print('💾 HomeScreen: Saving Google Auth lead data...');
+    
+    setState(() {
+      _isProcessing = true;
+    });
+    
+    try {
+      final leadData = {
+        // Account Information (from REAL Google account)
+        'name': userData['name'],
+        'email': userData['email'],
+        'phone': null,
+        'company': null,
+        'auth_method': 'google',
+        'google_uid': userData['uid'],
+        
+        // Vehicle Data
+        'vehicle_data': vehicleData,
+        
+        // CAE Evaluation Results
+        'cae_results': caeResults,
+        
+        // Metadata
+        'created_at': DateTime.now().toIso8601String(),
+        'gdpr_consent': true,
+        'gdpr_consent_date': DateTime.now().toIso8601String(),
+      };
+
+      await FirebaseService.saveLead(leadData);
+      
+      print('✅ HomeScreen: Lead data saved successfully!');
+
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('¡Autenticación con Google exitosa! Datos guardados.'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 5),
+          ),
+        );
+      }
+    } catch (e) {
+      print('❌ HomeScreen: Error saving Google Auth lead: $e');
+      
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al guardar los datos: $e'),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 6),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _loadClients() async {
