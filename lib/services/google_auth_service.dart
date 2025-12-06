@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/foundation.dart';
 
@@ -16,29 +17,42 @@ class GoogleAuthService {
   /// Returns a map with user data: {name, email, uid}
   /// Throws exceptions if sign-in fails
   Future<Map<String, String>> signInWithGoogle() async {
+    print('🔵 ====================================');
+    print('🔵 GoogleAuthService.signInWithGoogle() CALLED');
+    print('🔵 ====================================');
+    
     try {
-      if (kDebugMode) {
-        debugPrint('🔐 Google Auth: Starting sign-in flow...');
-      }
+      print('🔍 Platform check: kIsWeb = $kIsWeb');
 
       // WEB PLATFORM: Use Firebase popup directly (works better on web)
       if (kIsWeb) {
-        if (kDebugMode) {
-          debugPrint('🌐 Web platform detected - using Firebase popup');
-        }
+        print('🌐 WEB PLATFORM DETECTED');
+        print('🔍 Step 1: Getting FirebaseAuth instance...');
+        print('   _auth = $_auth');
+        print('   _auth.app = ${_auth.app}');
         
-        // Create Google provider
+        print('🔍 Step 2: Creating GoogleAuthProvider...');
         final GoogleAuthProvider googleProvider = GoogleAuthProvider();
+        print('✅ GoogleAuthProvider created');
+        
+        print('🔍 Step 3: Adding scopes to provider...');
         googleProvider.addScope('email');
         googleProvider.addScope('profile');
+        print('✅ Scopes added: email, profile');
         
-        if (kDebugMode) {
-          debugPrint('📱 Triggering Google Sign-In popup...');
-        }
+        print('🔍 Step 4: Checking if Firebase Auth is available...');
+        print('   Firebase.apps.length: ${Firebase.apps.length}');
         
-        // Use Firebase popup for web
+        print('🔍 Step 5: Calling _auth.signInWithPopup()...');
+        print('   THIS SHOULD OPEN GOOGLE POPUP WINDOW');
+        
         final UserCredential userCredential = await _auth.signInWithPopup(googleProvider);
+        
+        print('✅ Step 6: Popup completed! Got UserCredential');
+        
         final User? user = userCredential.user;
+        print('🔍 Step 7: Extracting user from credential...');
+        print('   User null? ${user == null}');
         
         if (user == null) {
           throw Exception('Failed to get user data from Firebase');
@@ -118,9 +132,13 @@ class GoogleAuthService {
       };
 
     } on FirebaseAuthException catch (e) {
-      if (kDebugMode) {
-        debugPrint('❌ Firebase Auth Error: ${e.code} - ${e.message}');
-      }
+      print('❌ ====================================');
+      print('❌ FirebaseAuthException CAUGHT');
+      print('❌ ====================================');
+      print('❌ Error code: ${e.code}');
+      print('❌ Error message: ${e.message}');
+      print('❌ Error plugin: ${e.plugin}');
+      print('❌ Error stackTrace: ${e.stackTrace}');
       
       // Handle specific Firebase Auth errors
       switch (e.code) {
@@ -140,14 +158,19 @@ class GoogleAuthService {
           throw Exception('Error de autenticación: ${e.message}');
       }
     } catch (e) {
-      if (kDebugMode) {
-        debugPrint('❌ Google Auth Error: $e');
-      }
+      print('❌ ====================================');
+      print('❌ GENERAL EXCEPTION CAUGHT');
+      print('❌ ====================================');
+      print('❌ Error type: ${e.runtimeType}');
+      print('❌ Error: $e');
+      print('❌ Error toString: ${e.toString()}');
       
       if (e.toString().contains('network')) {
+        print('🔍 Network error detected');
         throw Exception('Error de conexión. Por favor verifica tu conexión a internet');
       }
       
+      print('🔍 Rethrowing error...');
       rethrow;
     }
   }

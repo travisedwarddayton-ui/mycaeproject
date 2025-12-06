@@ -128,8 +128,16 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _signInWithGoogle() async {
+    print('🟢 ====================================');
+    print('🟢 GOOGLE SIGN-IN BUTTON CLICKED');
+    print('🟢 ====================================');
+    
     // GDPR Compliance: Require consent before Google sign-in
+    print('🔍 Step 1: Checking GDPR consent...');
+    print('   GDPR agreed: $_agreedToTerms');
+    
     if (!_agreedToTerms) {
+      print('❌ GDPR not accepted - showing error');
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Debe aceptar el procesamiento de datos (RGPD) antes de continuar'),
@@ -139,19 +147,29 @@ class _AuthScreenState extends State<AuthScreen> {
       );
       return;
     }
+    
+    print('✅ GDPR accepted - proceeding');
 
+    print('🔍 Step 2: Setting loading state...');
     setState(() {
       _isLoading = true;
     });
+    print('✅ Loading state set');
 
     try {
-      // ✅ REAL Google Sign-In implementation
-      if (kDebugMode) {
-        debugPrint('🔐 Auth Screen: Starting Google Sign-In...');
-      }
-      
+      print('🔍 Step 3: Creating GoogleAuthService instance...');
       final authService = GoogleAuthService();
+      print('✅ GoogleAuthService created');
+      
+      print('🔍 Step 4: Calling signInWithGoogle()...');
+      print('   This should trigger Firebase popup');
+      
       final userData = await authService.signInWithGoogle();
+      
+      print('✅ Step 5: Got user data from Google!');
+      print('   Name: ${userData['name']}');
+      print('   Email: ${userData['email']}');
+      print('   UID: ${userData['uid']}');
       
       if (kDebugMode) {
         debugPrint('✅ Auth Screen: Got user data from Google:');
@@ -205,6 +223,13 @@ class _AuthScreenState extends State<AuthScreen> {
         Navigator.pop(context, true);
       }
     } catch (e) {
+      print('❌ ====================================');
+      print('❌ GOOGLE SIGN-IN ERROR CAUGHT');
+      print('❌ ====================================');
+      print('❌ Error type: ${e.runtimeType}');
+      print('❌ Error message: $e');
+      print('❌ Error toString: ${e.toString()}');
+      
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -212,6 +237,8 @@ class _AuthScreenState extends State<AuthScreen> {
 
         // Extract user-friendly error message
         String errorMessage = e.toString();
+        
+        print('🔍 Processing error message: $errorMessage');
         
         // Handle specific error messages from GoogleAuthService
         if (errorMessage.contains('cancelled by user')) {
