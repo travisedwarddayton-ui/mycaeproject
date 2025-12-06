@@ -104,42 +104,52 @@ class GoogleAuthWebBridge {
       final completer = Completer<Map<String, String>?>();
       
       void successCallback(dynamic result) {
-        if (result == null) {
-          print('ℹ️ No redirect result');
-          completer.complete(null);
-          return;
-        }
-        
         try {
-          final jsObject = result as js.JsObject;
-          
-          // Extract basic user data (always present)
-          final userData = <String, String>{
-            'uid': jsObject['uid']?.toString() ?? '',
-            'email': jsObject['email']?.toString() ?? '',
-            'name': jsObject['name']?.toString() ?? '',
-            'photoUrl': jsObject['photoUrl']?.toString() ?? '',
-          };
-          
-          // Extract OAuth state if present (CRITICAL for data preservation)
-          if (jsObject['state'] != null) {
-            final stateValue = jsObject['state'];
-            if (stateValue != null && stateValue.toString().isNotEmpty) {
-              userData['state'] = stateValue.toString();
-              print('✅ OAuth state extracted from JavaScript!');
-              print('   State length: ${userData['state']!.length} bytes');
-            }
+          if (result == null) {
+            print('ℹ️ No redirect result');
+            completer.complete(null);
+            return;
           }
           
-          print('✅ Redirect result found!');
-          print('   Name: ${userData['name']}');
-          print('   Email: ${userData['email']}');
-          print('   Has OAuth state: ${userData.containsKey('state')}');
+          // Safely extract user data from JavaScript object
+          final userData = <String, String>{};
           
-          completer.complete(userData);
+          try {
+            final jsObject = result as js.JsObject;
+            
+            // Safely extract each field with null checking
+            try { userData['uid'] = jsObject['uid']?.toString() ?? ''; } catch (_) {}
+            try { userData['email'] = jsObject['email']?.toString() ?? ''; } catch (_) {}
+            try { userData['name'] = jsObject['name']?.toString() ?? ''; } catch (_) {}
+            try { userData['photoUrl'] = jsObject['photoUrl']?.toString() ?? ''; } catch (_) {}
+            
+            // CRITICAL: Extract OAuth state if present
+            try {
+              if (jsObject['state'] != null && jsObject['state'] != js.context['null']) {
+                final stateValue = jsObject['state']?.toString();
+                if (stateValue != null && stateValue.isNotEmpty && stateValue != 'null') {
+                  userData['state'] = stateValue;
+                  print('✅ OAuth state extracted!');
+                  print('   Length: ${stateValue.length} bytes');
+                }
+              }
+            } catch (stateError) {
+              print('⚠️ Could not extract state: $stateError');
+            }
+            
+            print('✅ Redirect result found!');
+            print('   Name: ${userData['name']}');
+            print('   Email: ${userData['email']}');
+            print('   Has state: ${userData.containsKey('state')}');
+            
+            completer.complete(userData);
+          } catch (castError) {
+            print('❌ Cast error: $castError');
+            completer.complete(null);
+          }
         } catch (e, stackTrace) {
-          print('❌ Error converting redirect result: $e');
-          print('   Stack trace: $stackTrace');
+          print('❌ Error in successCallback: $e');
+          print('   Stack: $stackTrace');
           completer.complete(null);
         }
       }
