@@ -15,9 +15,13 @@ void main() async {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    print('✅ Firebase initialized successfully!');
+    print('✅ Firebase apps: ${Firebase.apps.length}');
   } catch (e) {
     // Firebase initialization failed - app will still work but lead storage won't
-    // ignore: avoid_print
+    print('❌ CRITICAL: Firebase initialization failed!');
+    print('❌ Error: $e');
+    print('❌ Error type: ${e.runtimeType}');
     if (kDebugMode) {
       debugPrint('Firebase initialization error: $e');
       debugPrint('Please update firebase_options.dart with your Firebase project credentials');

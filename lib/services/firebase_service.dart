@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 /// Firebase service for storing lead data
 /// Stores account information and CAE evaluation results in a single document
@@ -11,14 +13,14 @@ class FirebaseService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   /// Static method to save lead data (convenience method)
+  /// Uses Firebase if available, falls back to MongoDB backend API
   static Future<String> saveLead(Map<String, dynamic> leadData) async {
+    // Try Firebase first
     try {
       // Check if Firebase is initialized
       if (Firebase.apps.isEmpty) {
-        throw Exception(
-          'Firebase no está configurado. '
-          'Por favor contacte al administrador para habilitar el almacenamiento de datos.'
-        );
+        print('⚠️ Firebase not initialized, using MongoDB backend fallback...');
+        return await _saveViaMongoBackend(leadData);
       }
       
       final firestore = FirebaseFirestore.instance;
@@ -47,8 +49,58 @@ class FirebaseService {
     } catch (e) {
       print('❌ Firebase Error: $e');
       print('❌ Error Type: ${e.runtimeType}');
-      print('❌ Full Error: ${e.toString()}');
-      throw Exception('Error al guardar en Firebase: $e');
+      print('⚠️ Falling back to MongoDB backend API...');
+      
+      // Fallback to MongoDB backend
+      try {
+        return await _saveViaMongoBackend(leadData);
+      } catch (backendError) {
+        print('❌ MongoDB Backend Error: $backendError');
+        throw Exception('Error al guardar lead: Firebase falló y backend también');
+      }
+    }
+  }
+  
+  /// Fallback method to save lead via MongoDB backend API
+  static Future<String> _saveViaMongoBackend(Map<String, dynamic> leadData) async {
+    try {
+      print('📡 Saving via MongoDB backend API...');
+      
+      // Prepare data for backend API
+      final payload = {
+        'name': leadData['name'],
+        'email': leadData['email'],
+        'phone': leadData['phone'],
+        'company': leadData['company'] ?? '',
+        'vehicle_data': leadData['vehicle_data'] ?? {},
+        'cae_results': leadData['cae_results'] ?? {},
+        'gdpr_consent': leadData['gdpr_consent'] ?? true,
+        'created_at': leadData['created_at'] ?? DateTime.now().toIso8601String(),
+        'status': 'new',
+        'source': 'web_app_fallback',
+      };
+      
+      print('📡 Payload: ${payload.keys.toList()}');
+      
+      // Send to MongoDB backend API
+      final response = await http.post(
+        Uri.parse('/api/save-lead'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(payload),
+      );
+      
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final responseData = json.decode(response.body);
+        final docId = responseData['lead_id'] ?? responseData['id'] ?? 'unknown';
+        print('✅ MongoDB Backend: Lead saved! Doc ID = $docId');
+        return docId;
+      } else {
+        print('❌ MongoDB Backend HTTP ${response.statusCode}: ${response.body}');
+        throw Exception('Backend API error: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('❌ MongoDB Backend Exception: $e');
+      rethrow;
     }
   }
 
