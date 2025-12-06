@@ -672,7 +672,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget _buildGoogleSignInButton() {
     return OutlinedButton.icon(
-      onPressed: _isLoading ? null : _signInWithGoogle,
+      onPressed: _signInWithGoogle,  // Always enabled - checks GDPR inside
       icon: Image.network(
         'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg',
         height: 24,
