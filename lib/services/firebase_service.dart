@@ -33,11 +33,21 @@ class FirebaseService {
         leadData['email'] = (leadData['email'] as String).toLowerCase();
       }
       
+      // CRITICAL: Log data being sent (debugging)
+      print('🔥 Firebase: Attempting to save lead...');
+      print('🔥 Firebase: Email = ${leadData['email']}');
+      print('🔥 Firebase: GDPR Consent = ${leadData['gdpr_consent']}');
+      print('🔥 Firebase: Document keys = ${leadData.keys.toList()}');
+      
       // Add document to 'leads' collection
       final docRef = await firestore.collection('leads').add(leadData);
       
+      print('✅ Firebase: Lead saved successfully! Doc ID = ${docRef.id}');
       return docRef.id;
     } catch (e) {
+      print('❌ Firebase Error: $e');
+      print('❌ Error Type: ${e.runtimeType}');
+      print('❌ Full Error: ${e.toString()}');
       throw Exception('Error al guardar en Firebase: $e');
     }
   }
