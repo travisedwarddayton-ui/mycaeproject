@@ -9,23 +9,22 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
   // Initialize Firebase
-  // NOTE: On Web, Firebase is already initialized in index.html
-  // On mobile, we need to initialize it here
+  // CRITICAL: Flutter's Firebase plugin MUST be initialized even on Web
+  // The HTML initialization is separate - this connects Flutter to it
   try {
+    print('🔥 Initializing Flutter Firebase...');
+    
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    
+    print('✅ Firebase initialized successfully!');
+    print('✅ Firebase apps: ${Firebase.apps.length}');
+    
     if (kIsWeb) {
-      // WEB: Don't initialize - use the one from HTML
-      print('🌐 Web platform: Using Firebase initialized in HTML');
-      print('✅ Skipping Dart Firebase initialization (using JavaScript version)');
-      // Give HTML Firebase time to fully initialize
-      await Future.delayed(const Duration(milliseconds: 100));
+      print('🌐 Web platform: Firebase connected to JavaScript SDK');
     } else {
-      // MOBILE: Initialize Firebase normally
-      print('📱 Mobile platform: Initializing Firebase...');
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-      print('✅ Firebase initialized successfully!');
-      print('✅ Firebase apps: ${Firebase.apps.length}');
+      print('📱 Mobile platform: Firebase initialized natively');
     }
   } catch (e) {
     // Firebase initialization failed - app will still work but lead storage won't
