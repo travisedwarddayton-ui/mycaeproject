@@ -40,14 +40,13 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    // TODO: Replace with your Firebase Web app configuration
-    // Get from: Firebase Console > Project Settings > Your apps > Web app
-    apiKey: 'YOUR_WEB_API_KEY',
-    appId: '1:YOUR_APP_ID:web:YOUR_WEB_APP_ID',
-    messagingSenderId: 'YOUR_SENDER_ID',
-    projectId: 'your-project-id',
-    authDomain: 'your-project-id.firebaseapp.com',
-    storageBucket: 'your-project-id.appspot.com',
+    apiKey: 'REDACTED_GOOGLE_KEY',
+    appId: '1:1036308589840:web:4a13356562389171078995',
+    messagingSenderId: '1036308589840',
+    projectId: 'cae-express-tra020',
+    authDomain: 'cae-express-tra020.firebaseapp.com',
+    storageBucket: 'cae-express-tra020.firebasestorage.app',
+    measurementId: 'G-6WYP0Z23R7',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
