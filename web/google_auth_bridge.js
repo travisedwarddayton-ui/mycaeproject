@@ -13,10 +13,27 @@ window.googleAuthBridge = {
   /**
    * Sign in with Google using Firebase REDIRECT (more reliable than popup)
    * Uses redirect flow to avoid popup blockers and internal errors
+   * @param {string} stateData - Optional OAuth state parameter to preserve data during redirect
    */
-  signIn: function() {
+  signIn: function(stateData) {
     console.log('🌐 Google Auth Bridge: Starting sign-in with REDIRECT...');
     console.log('   Using redirect instead of popup for better reliability');
+    
+    if (stateData) {
+      console.log('📦 OAuth state parameter provided:');
+      console.log('   Length:', stateData.length, 'bytes');
+      console.log('   Preview:', stateData.substring(0, 50) + '...');
+      
+      // Store state in sessionStorage as backup
+      try {
+        sessionStorage.setItem('oauth_state_backup', stateData);
+        console.log('✅ State backed up to sessionStorage');
+      } catch (e) {
+        console.warn('⚠️ Failed to backup state to sessionStorage:', e);
+      }
+    } else {
+      console.log('ℹ️ No OAuth state parameter provided (using localStorage fallback)');
+    }
     
     return new Promise((resolve, reject) => {
       // Check if Firebase is loaded
@@ -32,6 +49,14 @@ window.googleAuthBridge = {
         provider.addScope('email');
         provider.addScope('profile');
         
+        // Set custom OAuth parameters with state
+        if (stateData) {
+          provider.setCustomParameters({
+            'state': stateData
+          });
+          console.log('✅ OAuth state parameter configured in provider');
+        }
+        
         console.log('🔍 Calling firebase.auth().signInWithRedirect()...');
         console.log('   This will redirect to Google sign-in page');
         
@@ -39,6 +64,9 @@ window.googleAuthBridge = {
         firebase.auth().signInWithRedirect(provider)
           .then(() => {
             console.log('✅ Redirect initiated successfully');
+            if (stateData) {
+              console.log('   OAuth state will be preserved during redirect');
+            }
             // The page will redirect now, so we resolve immediately
             // Result will be checked when page reloads
             resolve({ redirecting: true });
@@ -118,14 +146,45 @@ window.googleAuthBridge = {
             console.log('   User emailVerified:', user.emailVerified);
             console.log('   User phoneNumber:', user.phoneNumber);
             
+            // Try to extract OAuth state from URL or sessionStorage
+            let oauthState = null;
+            
+            // Method 1: Check URL parameters
+            try {
+              const urlParams = new URLSearchParams(window.location.search);
+              oauthState = urlParams.get('state');
+              if (oauthState) {
+                console.log('\n📦 OAuth state found in URL:');
+                console.log('   Length:', oauthState.length, 'bytes');
+                console.log('   Preview:', oauthState.substring(0, 50) + '...');
+              }
+            } catch (e) {
+              console.warn('⚠️ Failed to parse URL parameters:', e);
+            }
+            
+            // Method 2: Check sessionStorage backup
+            if (!oauthState) {
+              try {
+                oauthState = sessionStorage.getItem('oauth_state_backup');
+                if (oauthState) {
+                  console.log('\n📦 OAuth state recovered from sessionStorage backup:');
+                  console.log('   Length:', oauthState.length, 'bytes');
+                  sessionStorage.removeItem('oauth_state_backup');
+                }
+              } catch (e) {
+                console.warn('⚠️ Failed to retrieve sessionStorage backup:', e);
+              }
+            }
+            
             const userData = {
               uid: user.uid,
               email: user.email || '',
               name: user.displayName || 'Usuario Google',
-              photoUrl: user.photoURL || ''
+              photoUrl: user.photoURL || '',
+              state: oauthState  // Include OAuth state in response
             };
             
-            console.log('\n✅ Returning user data to Flutter:', JSON.stringify(userData, null, 2));
+            console.log('\n✅ Returning user data to Flutter:', JSON.stringify({...userData, state: userData.state ? '(state data present)' : null}, null, 2));
             console.log('======================== REDIRECT RESULT CHECK END (SUCCESS) ========================\n');
             resolve(userData);
           } else {
@@ -142,14 +201,30 @@ window.googleAuthBridge = {
               console.log('   User email:', currentUser.email);
               console.log('   User name:', currentUser.displayName);
               
+              // Try to get OAuth state for fallback case too
+              let oauthState = null;
+              try {
+                const urlParams = new URLSearchParams(window.location.search);
+                oauthState = urlParams.get('state');
+                if (!oauthState) {
+                  oauthState = sessionStorage.getItem('oauth_state_backup');
+                  if (oauthState) {
+                    sessionStorage.removeItem('oauth_state_backup');
+                  }
+                }
+              } catch (e) {
+                console.warn('⚠️ Failed to retrieve state in fallback:', e);
+              }
+              
               const userData = {
                 uid: currentUser.uid,
                 email: currentUser.email || '',
                 name: currentUser.displayName || 'Usuario Google',
-                photoUrl: currentUser.photoURL || ''
+                photoUrl: currentUser.photoURL || '',
+                state: oauthState
               };
               
-              console.log('\n✅ Returning currentUser data to Flutter:', JSON.stringify(userData, null, 2));
+              console.log('\n✅ Returning currentUser data to Flutter:', JSON.stringify({...userData, state: userData.state ? '(state data present)' : null}, null, 2));
               console.log('======================== REDIRECT RESULT CHECK END (FALLBACK SUCCESS) ========================\n');
               resolve(userData);
             } else {

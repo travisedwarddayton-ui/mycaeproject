@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:html' as html;
 import '../widgets/euro_loading_indicator.dart';
 import '../services/firebase_service.dart';
-import '../services/google_auth_service.dart';
 import '../services/google_auth_web_bridge.dart';
 
 /// Authentication screen for user sign-up
@@ -279,14 +278,50 @@ class _AuthScreenState extends State<AuthScreen> {
     
     print('✅ GDPR accepted - proceeding');
 
-    // Store vehicle data and GDPR consent in localStorage before redirect
+    // Prepare data to preserve during OAuth redirect
+    String? oauthState;
     if (kIsWeb) {
-      print('💾 Storing vehicle data and GDPR consent in localStorage...');
+      try {
+        final dataToPreserve = {
+          'vehicle_data': widget.vehicleData ?? {},
+          'cae_results': widget.caeResults ?? {},
+          'gdpr_consent': true,
+          'timestamp': DateTime.now().millisecondsSinceEpoch,
+        };
+        
+        // Encode to JSON then Base64 URL-safe
+        final jsonString = jsonEncode(dataToPreserve);
+        final base64State = base64Url.encode(utf8.encode(jsonString));
+        
+        print('📦 OAuth state parameter created:');
+        print('   JSON size: ${jsonString.length} bytes');
+        print('   Base64 size: ${base64State.length} bytes');
+        print('   OAuth limit: 2048 bytes');
+        
+        if (base64State.length < 2000) {
+          oauthState = base64State;
+          print('✅ Using OAuth state parameter (${base64State.length} bytes)');
+        } else {
+          print('⚠️ State too large (${base64State.length} bytes), using localStorage fallback');
+          oauthState = null;
+        }
+      } catch (e) {
+        print('⚠️ Failed to create OAuth state: $e');
+        print('   Falling back to localStorage');
+        oauthState = null;
+      }
+    }
+
+    // Store vehicle data and GDPR consent in localStorage as fallback
+    if (kIsWeb && oauthState == null) {
+      print('💾 Storing data in localStorage (fallback)...');
       final storage = html.window.localStorage;
       storage['pending_google_auth_vehicle_data'] = jsonEncode(widget.vehicleData ?? {});
       storage['pending_google_auth_cae_results'] = jsonEncode(widget.caeResults ?? {});
       storage['pending_google_auth_gdpr_consent'] = 'true';
       print('✅ Data stored in localStorage');
+    } else if (oauthState != null) {
+      print('✅ Using OAuth state parameter (no localStorage needed)');
     }
 
     // NOTE: Don't set _isLoading = true here because:
@@ -298,9 +333,11 @@ class _AuthScreenState extends State<AuthScreen> {
     print('🔍 Step 2: Showing redirect message...');
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Redirigiendo a Google...'),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(oauthState != null 
+              ? 'Redirigiendo a Google (OAuth state: ${oauthState.length} bytes)...'
+              : 'Redirigiendo a Google...'),
+          duration: const Duration(seconds: 2),
           backgroundColor: Colors.blue,
         ),
       );
@@ -308,14 +345,17 @@ class _AuthScreenState extends State<AuthScreen> {
     print('✅ Message shown');
 
     try {
-      print('🔍 Step 3: Creating GoogleAuthService instance...');
-      final authService = GoogleAuthService();
-      print('✅ GoogleAuthService created');
+      print('🔍 Step 3: Creating GoogleAuthWebBridge instance...');
+      final bridge = GoogleAuthWebBridge();
+      print('✅ GoogleAuthWebBridge created');
       
       print('🔍 Step 4: Calling signInWithGoogle()...');
+      if (oauthState != null) {
+        print('   Passing OAuth state parameter (${oauthState.length} bytes)');
+      }
       print('   This will redirect to Google sign-in page');
       
-      final userData = await authService.signInWithGoogle();
+      final userData = await bridge.signInWithGoogle(stateData: oauthState);
       
       print('✅ Step 5: Got user data from Google!');
       print('   Name: ${userData['name']}');

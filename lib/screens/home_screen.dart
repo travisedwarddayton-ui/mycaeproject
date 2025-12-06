@@ -100,30 +100,72 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         print('   UID: ${userData['uid']}');
         print('   PhotoURL: ${userData['photoUrl']}');
         
-        // Retrieve stored vehicle data from localStorage
-        final vehicleDataJson = storage['pending_google_auth_vehicle_data'];
-        final caeResultsJson = storage['pending_google_auth_cae_results'];
-        final gdprConsent = storage['pending_google_auth_gdpr_consent'] == 'true';
+        Map<String, dynamic>? vehicleData;
+        Map<String, dynamic>? caeResults;
+        bool gdprConsent = false;
         
-        print('\n📦 Retrieved from localStorage:');
-        print('   vehicleDataJson: ${vehicleDataJson != null ? 'EXISTS (${vehicleDataJson?.length} chars)' : 'NULL'}');
-        print('   caeResultsJson: ${caeResultsJson != null ? 'EXISTS (${caeResultsJson?.length} chars)' : 'NULL'}');
-        print('   gdprConsent: $gdprConsent');
-        
-        if (vehicleDataJson != null && caeResultsJson != null && gdprConsent) {
-          print('\n✅ All required data present! Starting parse...');
+        // STRATEGY 1: Try OAuth state parameter first (most reliable)
+        final oauthState = userData['state'];
+        if (oauthState != null && oauthState.isNotEmpty) {
+          print('\n📦 ✅ OAUTH STATE FOUND! Decoding...');
+          print('   State length: ${oauthState.length} bytes');
           
           try {
-            // Parse stored data
-            print('🔧 Parsing vehicleDataJson...');
-            final vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
-            print('✅ vehicleData parsed: $vehicleData');
+            // Decode Base64 URL-safe → UTF-8 → JSON
+            final jsonString = utf8.decode(base64Url.decode(oauthState));
+            print('   Decoded JSON length: ${jsonString.length} bytes');
             
-            print('🔧 Parsing caeResultsJson...');
-            final caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
-            print('✅ caeResults parsed. Keys: ${caeResults.keys}');
+            final preservedData = jsonDecode(jsonString) as Map<String, dynamic>;
+            print('✅ OAuth state decoded successfully!');
+            print('   Keys: ${preservedData.keys}');
             
-            // Save lead data
+            vehicleData = preservedData['vehicle_data'] as Map<String, dynamic>?;
+            caeResults = preservedData['cae_results'] as Map<String, dynamic>?;
+            gdprConsent = preservedData['gdpr_consent'] == true;
+            
+            print('\n✅ Data recovered from OAuth state parameter:');
+            print('   vehicleData: ${vehicleData != null ? 'PRESENT' : 'NULL'}');
+            print('   caeResults: ${caeResults != null ? 'PRESENT (${caeResults?.keys})' : 'NULL'}');
+            print('   gdprConsent: $gdprConsent');
+            
+          } catch (decodeError, decodeStack) {
+            print('\n⚠️ Failed to decode OAuth state: $decodeError');
+            print('   Stack: $decodeStack');
+            print('   Falling back to localStorage...');
+          }
+        } else {
+          print('\nℹ️ No OAuth state parameter found, checking localStorage...');
+        }
+        
+        // STRATEGY 2: Fallback to localStorage if OAuth state failed or not present
+        if (vehicleData == null || caeResults == null) {
+          print('\n📦 Checking localStorage (fallback)...');
+          final vehicleDataJson = storage['pending_google_auth_vehicle_data'];
+          final caeResultsJson = storage['pending_google_auth_cae_results'];
+          final gdprConsentStr = storage['pending_google_auth_gdpr_consent'];
+          
+          print('   vehicleDataJson: ${vehicleDataJson != null ? 'EXISTS (${vehicleDataJson?.length} chars)' : 'NULL'}');
+          print('   caeResultsJson: ${caeResultsJson != null ? 'EXISTS (${caeResultsJson?.length} chars)' : 'NULL'}');
+          print('   gdprConsent: $gdprConsentStr');
+          
+          if (vehicleDataJson != null && caeResultsJson != null && gdprConsentStr == 'true') {
+            try {
+              vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
+              caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
+              gdprConsent = true;
+              
+              print('✅ Data recovered from localStorage');
+            } catch (parseError) {
+              print('❌ Failed to parse localStorage data: $parseError');
+            }
+          }
+        }
+        
+        // Save lead data if we have all required information
+        if (vehicleData != null && caeResults != null && gdprConsent) {
+          print('\n✅ All required data present! Starting save...');
+          
+          try {
             print('\n💾 💾 💾 CALLING _saveGoogleAuthLead() 💾 💾 💾');
             print('   Passing userData: ${userData.keys}');
             print('   Passing vehicleData: ${vehicleData.keys}');
@@ -138,16 +180,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             print('✅ localStorage cleared');
             
             print('\n✅ ✅ ✅ GOOGLE AUTH FLOW COMPLETE! ✅ ✅ ✅');
-          } catch (parseError, parseStack) {
-            print('\n❌ ❌ ❌ PARSE ERROR! ❌ ❌ ❌');
-            print('   Error: $parseError');
-            print('   Stack: $parseStack');
+          } catch (saveError, saveStack) {
+            print('\n❌ ❌ ❌ SAVE ERROR! ❌ ❌ ❌');
+            print('   Error: $saveError');
+            print('   Stack: $saveStack');
           }
         } else {
-          print('\n⚠️ ⚠️ ⚠️ MISSING DATA FROM LOCALSTORAGE! ⚠️ ⚠️ ⚠️');
-          print('   vehicleDataJson exists: ${vehicleDataJson != null}');
-          print('   caeResultsJson exists: ${caeResultsJson != null}');
-          print('   gdprConsent is true: $gdprConsent');
+          print('\n⚠️ ⚠️ ⚠️ MISSING DATA - Could not recover from OAuth or localStorage! ⚠️ ⚠️ ⚠️');
+          print('   vehicleData: ${vehicleData != null}');
+          print('   caeResults: ${caeResults != null}');
+          print('   gdprConsent: $gdprConsent');
           print('   >> DATA WAS LOST DURING REDIRECT! <<');
         }
       } else {

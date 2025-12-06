@@ -8,9 +8,14 @@ import 'package:flutter/foundation.dart';
 class GoogleAuthWebBridge {
   /// Sign in with Google using REDIRECT flow (more reliable)
   /// This will redirect to Google, then return to this page
-  Future<Map<String, String>> signInWithGoogle() async {
+  /// [stateData] Optional OAuth state parameter to preserve data during redirect
+  Future<Map<String, String>> signInWithGoogle({String? stateData}) async {
     print('🌐 Using Google Auth Bridge with REDIRECT (pure JavaScript)');
     print('   Redirect is more reliable than popup');
+    
+    if (stateData != null) {
+      print('📦 OAuth state parameter provided: ${stateData.length} bytes');
+    }
     
     try {
       // Check if bridge is available
@@ -33,10 +38,15 @@ class GoogleAuthWebBridge {
       }
       
       print('🔍 Calling bridge.signIn() with redirect...');
+      if (stateData != null) {
+        print('   Passing OAuth state parameter (${stateData.length} bytes)');
+      }
       print('   This will redirect to Google sign-in page');
       
-      // Call the signIn method - it will trigger redirect
-      final jsPromise = bridge.callMethod('signIn');
+      // Call the signIn method with optional state - it will trigger redirect
+      final jsPromise = stateData != null 
+          ? bridge.callMethod('signIn', [stateData])
+          : bridge.callMethod('signIn');
       
       // Convert JavaScript Promise to Dart Future
       final completer = Completer<Map<String, String>>();
