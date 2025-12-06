@@ -40,7 +40,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js" crossorigin="anonymous"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js" crossorigin="anonymous"></script>
   
-  <!-- Verify Firebase SDK loaded -->
+  <!-- Initialize Firebase BEFORE Flutter loads -->
   <script>
     if (typeof firebase === 'undefined') {
       console.error('❌ CRITICAL: Firebase SDK failed to load from Google CDN');
@@ -48,6 +48,26 @@
     } else {
       console.log('✅ Firebase SDK loaded successfully from CDN');
       console.log('✅ Firebase version:', firebase.SDK_VERSION);
+      
+      // Firebase configuration for cae-express-tra020
+      const firebaseConfig = {
+        apiKey: 'REDACTED_GOOGLE_KEY',
+        authDomain: 'cae-express-tra020.firebaseapp.com',
+        projectId: 'cae-express-tra020',
+        storageBucket: 'cae-express-tra020.firebasestorage.app',
+        messagingSenderId: '1036308589840',
+        appId: '1:1036308589840:web:4a13356562389171078995',
+        measurementId: 'G-6WYP0Z23R7'
+      };
+      
+      // Initialize Firebase (this allows Flutter to connect to it)
+      try {
+        firebase.initializeApp(firebaseConfig);
+        console.log('✅ Firebase initialized in HTML (before Flutter)');
+        console.log('✅ Firebase apps:', firebase.apps.length);
+      } catch (error) {
+        console.error('❌ Firebase initialization error:', error);
+      }
     }
   </script>
 </head>
