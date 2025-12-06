@@ -66,21 +66,21 @@ class FirebaseService {
     try {
       print('📡 Saving via MongoDB backend API...');
       
-      // Prepare data for backend API
-      final payload = {
-        'name': leadData['name'],
-        'email': leadData['email'],
-        'phone': leadData['phone'],
-        'company': leadData['company'] ?? '',
-        'vehicle_data': leadData['vehicle_data'] ?? {},
-        'cae_results': leadData['cae_results'] ?? {},
-        'gdpr_consent': leadData['gdpr_consent'] ?? true,
-        'created_at': leadData['created_at'] ?? DateTime.now().toIso8601String(),
-        'status': 'new',
-        'source': 'web_app_fallback',
-      };
+      // ✅ Pass ALL fields from leadData to preserve auth_method and gdpr_consent_date
+      final payload = Map<String, dynamic>.from(leadData);
       
-      print('📡 Payload: ${payload.keys.toList()}');
+      // Add/override metadata fields
+      payload['status'] = 'new';
+      payload['source'] = 'web_app_fallback';
+      
+      // Ensure required fields have defaults
+      payload['company'] = payload['company'] ?? '';
+      payload['vehicle_data'] = payload['vehicle_data'] ?? {};
+      payload['cae_results'] = payload['cae_results'] ?? {};
+      payload['gdpr_consent'] = payload['gdpr_consent'] ?? true;
+      payload['created_at'] = payload['created_at'] ?? DateTime.now().toIso8601String();
+      
+      print('📡 Payload keys: ${payload.keys.toList()}');
       
       // Send to MongoDB backend API
       final response = await http.post(
