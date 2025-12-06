@@ -9,31 +9,47 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   
   // Initialize Firebase
-  // CRITICAL: Flutter's Firebase plugin MUST be initialized even on Web
-  // The HTML initialization is separate - this connects Flutter to it
   try {
     print('🔥 Initializing Flutter Firebase...');
     
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
-    
-    print('✅ Firebase initialized successfully!');
-    print('✅ Firebase apps: ${Firebase.apps.length}');
-    
     if (kIsWeb) {
-      print('🌐 Web platform: Firebase connected to JavaScript SDK');
+      // WEB: Check if Firebase is already initialized
+      print('🌐 Web platform detected');
+      
+      if (Firebase.apps.isEmpty) {
+        print('🔧 No Firebase apps found, initializing...');
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+        print('✅ Firebase initialized from Flutter');
+      } else {
+        print('✅ Firebase already initialized (from HTML)');
+        print('✅ Using existing Firebase app: ${Firebase.apps.first.name}');
+      }
     } else {
-      print('📱 Mobile platform: Firebase initialized natively');
+      // MOBILE: Always initialize
+      print('📱 Mobile platform: Initializing Firebase...');
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      print('✅ Firebase initialized natively');
     }
+    
+    print('✅ Firebase ready! Apps: ${Firebase.apps.length}');
   } catch (e) {
-    // Firebase initialization failed - app will still work but lead storage won't
-    print('❌ CRITICAL: Firebase initialization failed!');
-    print('❌ Error: $e');
-    print('❌ Error type: ${e.runtimeType}');
-    if (kDebugMode) {
-      debugPrint('Firebase initialization error: $e');
-      debugPrint('Please update firebase_options.dart with your Firebase project credentials');
+    // Firebase initialization failed - try to continue anyway
+    print('⚠️ Firebase initialization encountered issue: $e');
+    print('⚠️ Error type: ${e.runtimeType}');
+    
+    // On Web, if we get channel-error, Firebase might still work via HTML
+    if (kIsWeb && e.toString().contains('channel-error')) {
+      print('🌐 Web platform: Continuing with HTML Firebase initialization');
+      print('ℹ️ Flutter Firebase channel had error, but Google Auth should still work');
+    } else {
+      print('❌ CRITICAL: Firebase initialization failed!');
+      if (kDebugMode) {
+        debugPrint('Firebase initialization error: $e');
+      }
     }
   }
   
