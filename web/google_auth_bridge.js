@@ -49,12 +49,17 @@ window.googleAuthBridge = {
         provider.addScope('email');
         provider.addScope('profile');
         
-        // Set custom OAuth parameters with state
+        // CRITICAL: Store OAuth state in sessionStorage BEFORE redirect
+        // Firebase signInWithRedirect does NOT preserve custom state parameters!
         if (stateData) {
-          provider.setCustomParameters({
-            'state': stateData
-          });
-          console.log('✅ OAuth state parameter configured in provider');
+          try {
+            sessionStorage.setItem('oauth_state_backup', stateData);
+            console.log('✅ OAuth state saved to sessionStorage');
+            console.log('   Length:', stateData.length, 'bytes');
+            console.log('   Preview:', stateData.substring(0, 50) + '...');
+          } catch (e) {
+            console.error('❌ Failed to save OAuth state to sessionStorage:', e);
+          }
         }
         
         console.log('🔍 Calling firebase.auth().signInWithRedirect()...');
@@ -146,34 +151,24 @@ window.googleAuthBridge = {
             console.log('   User emailVerified:', user.emailVerified);
             console.log('   User phoneNumber:', user.phoneNumber);
             
-            // Try to extract OAuth state from URL or sessionStorage
+            // CRITICAL: Retrieve OAuth state from sessionStorage
+            // Firebase signInWithRedirect does NOT preserve custom state parameters!
             let oauthState = null;
             
-            // Method 1: Check URL parameters
             try {
-              const urlParams = new URLSearchParams(window.location.search);
-              oauthState = urlParams.get('state');
+              oauthState = sessionStorage.getItem('oauth_state_backup');
               if (oauthState) {
-                console.log('\n📦 OAuth state found in URL:');
+                console.log('\n✅ ✅ OAuth state recovered from sessionStorage:');
                 console.log('   Length:', oauthState.length, 'bytes');
                 console.log('   Preview:', oauthState.substring(0, 50) + '...');
+                sessionStorage.removeItem('oauth_state_backup');
+              } else {
+                console.warn('\n⚠️ ⚠️ WARNING: No OAuth state in sessionStorage!');
+                console.warn('   This means vehicle_data and cae_results will NOT be saved!');
+                console.warn('   Falling back to localStorage...');
               }
             } catch (e) {
-              console.warn('⚠️ Failed to parse URL parameters:', e);
-            }
-            
-            // Method 2: Check sessionStorage backup
-            if (!oauthState) {
-              try {
-                oauthState = sessionStorage.getItem('oauth_state_backup');
-                if (oauthState) {
-                  console.log('\n📦 OAuth state recovered from sessionStorage backup:');
-                  console.log('   Length:', oauthState.length, 'bytes');
-                  sessionStorage.removeItem('oauth_state_backup');
-                }
-              } catch (e) {
-                console.warn('⚠️ Failed to retrieve sessionStorage backup:', e);
-              }
+              console.error('❌ Failed to retrieve sessionStorage:', e);
             }
             
             const userData = {

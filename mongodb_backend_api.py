@@ -42,7 +42,14 @@ def save_lead():
         # Get lead data from request
         lead_data = request.get_json()
         
+        print('\n╔════════════════════════════════════════════════════════════════════╗')
+        print('║          MONGODB BACKEND: /api/save-lead CALLED                   ║')
+        print('╚════════════════════════════════════════════════════════════════════╝')
+        print(f'📥 Received lead_data: {lead_data}')
+        print(f'📋 Keys in lead_data: {lead_data.keys() if lead_data else "None"}')
+        
         if not lead_data:
+            print('❌ ERROR: No data provided')
             return jsonify({'error': 'No data provided'}), 400
         
         # Validate required fields
@@ -60,8 +67,16 @@ def save_lead():
         lead_data['status'] = lead_data.get('status', 'new')
         lead_data['source'] = lead_data.get('source', 'web_app_mongodb')
         
+        print('\n📊 CRITICAL DATA CHECK BEFORE DB INSERT:')
+        print(f'   vehicle_data: {lead_data.get("vehicle_data")}')
+        print(f'   cae_results: {lead_data.get("cae_results")}')
+        print(f'   auth_method: {lead_data.get("auth_method")}')
+        print(f'   email: {lead_data.get("email")}')
+        
         # Insert into Firestore via MongoDB
+        print('🔥 Calling leads_collection.insert_one()...')
         result = leads_collection.insert_one(lead_data)
+        print(f'✅ Insert successful! ID: {result.inserted_id}')
         
         return jsonify({
             'success': True,
