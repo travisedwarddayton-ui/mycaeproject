@@ -77,10 +77,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     
     try {
-      final bridge = GoogleAuthWebBridge();
-      print('\n🌉 Creating GoogleAuthWebBridge instance...');
-      print('🌉 Bridge created successfully');
-      print('🌉 Calling bridge.checkRedirectResult()...');
+      print('\n🔧 Step 1: About to create GoogleAuthWebBridge...');
+      
+      GoogleAuthWebBridge? bridge;
+      try {
+        bridge = GoogleAuthWebBridge();
+        print('✅ GoogleAuthWebBridge created');
+      } catch (bridgeError) {
+        print('❌ Failed to create GoogleAuthWebBridge: $bridgeError');
+        return;
+      }
+      
+      print('\n🔧 Step 2: About to call checkRedirectResult()...');
       
       // Check redirect result (no timeout to avoid complexity)
       final userData = await bridge.checkRedirectResult();

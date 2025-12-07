@@ -62,22 +62,34 @@ window.googleAuthBridge = {
           }
         }
         
-        console.log('🔍 Calling firebase.auth().signInWithRedirect()...');
-        console.log('   This will redirect to Google sign-in page');
+        console.log('🔍 Calling firebase.auth().signInWithPopup()...');
+        console.log('   This will open Google sign-in in a popup window');
+        console.log('   ⚠️ Changed from redirect to popup to avoid Firebase Hosting dependency');
         
-        // Trigger the redirect (doesn't return Promise with user data)
-        firebase.auth().signInWithRedirect(provider)
-          .then(() => {
-            console.log('✅ Redirect initiated successfully');
+        // Use POPUP instead of redirect (avoids Firebase Hosting init.js requirement)
+        firebase.auth().signInWithPopup(provider)
+          .then((result) => {
+            console.log('✅ Popup sign-in successful!');
+            console.log('   User:', result.user.email);
+            
+            // Return user data immediately (no page reload needed)
+            const userData = {
+              uid: result.user.uid,
+              email: result.user.email || '',
+              name: result.user.displayName || 'Usuario Google',
+              photoUrl: result.user.photoURL || ''
+            };
+            
+            // Add OAuth state from sessionStorage if available
             if (stateData) {
-              console.log('   OAuth state will be preserved during redirect');
+              userData.state = stateData;
+              console.log('✅ OAuth state included in response');
             }
-            // The page will redirect now, so we resolve immediately
-            // Result will be checked when page reloads
-            resolve({ redirecting: true });
+            
+            resolve(userData);
           })
           .catch(error => {
-            console.error('❌ Firebase redirect error:', error);
+            console.error('❌ Firebase popup error:', error);
             console.error('   Error code:', error.code);
             console.error('   Error message:', error.message);
             reject(new Error(error.message || 'Error de autenticación'));
