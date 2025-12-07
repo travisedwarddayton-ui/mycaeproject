@@ -22,12 +22,10 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type')
         
-        # CRITICAL: Allow popup communication for Firebase Auth
-        # Set Cross-Origin-Opener-Policy to allow popup window communication
-        self.send_header('Cross-Origin-Opener-Policy', 'unsafe-none')
-        
-        # Allow embedding in iframes (if needed)
-        self.send_header('X-Frame-Options', 'ALLOWALL')
+        # CRITICAL: Do NOT set Cross-Origin-Opener-Policy header!
+        # Setting it to anything (even same-origin-allow-popups) will block
+        # Firebase Auth popup communication with Google OAuth.
+        # The default behavior (no COOP header) is what Firebase Auth needs.
         
         super().end_headers()
     

@@ -375,26 +375,44 @@ class _AuthScreenState extends State<AuthScreen> {
       final googleUserId = userData['uid'] ?? '';
 
       // Save lead data to Firebase Firestore
-      final leadData = {
+      final leadData = <String, dynamic>{
         // Account Information (from REAL Google account)
         'name': googleUserName,
         'email': googleUserEmail,
-        'phone': null, // Google doesn't provide phone by default
-        'company': null,
+        'phone': '', // Empty string instead of null
+        'company': '',
         'auth_method': 'google',
         'google_uid': googleUserId, // Store Google UID for tracking
         
-        // Vehicle Data
-        'vehicle_data': widget.vehicleData ?? {},
+        // Vehicle Data - ensure simple Map<String, dynamic>
+        'vehicle_data': widget.vehicleData != null 
+            ? Map<String, dynamic>.from(widget.vehicleData!)
+            : <String, dynamic>{},
         
         // CAE Evaluation Results (TRA050, TRA020, TRA010)
-        'cae_results': widget.caeResults ?? {},
+        // ✅ CRITICAL: Deep clone to ensure JSON-serializable
+        'cae_results': widget.caeResults != null && widget.caeResults!.isNotEmpty
+            ? Map<String, dynamic>.from(
+                widget.caeResults!.map((key, value) => 
+                  MapEntry(key, Map<String, dynamic>.from(value))
+                )
+              )
+            : <String, dynamic>{},
         
-        // Metadata
-        'created_at': DateTime.now().toIso8601String(),
+        // Metadata - use UTC timestamps as ISO strings
+        'created_at': DateTime.now().toUtc().toIso8601String(),
         'gdpr_consent': true,
-        'gdpr_consent_date': DateTime.now().toIso8601String(),
+        'gdpr_consent_date': DateTime.now().toUtc().toIso8601String(),
       };
+      
+      print('\n🧪 🧪 🧪 BEFORE FirebaseService.saveLead():');
+      print('   leadData type: ${leadData.runtimeType}');
+      print('   vehicle_data type: ${leadData['vehicle_data'].runtimeType}');
+      print('   cae_results type: ${leadData['cae_results'].runtimeType}');
+      print('   cae_results isEmpty: ${(leadData['cae_results'] as Map).isEmpty}');
+      if ((leadData['cae_results'] as Map).isNotEmpty) {
+        print('   cae_results keys: ${(leadData['cae_results'] as Map).keys.toList()}');
+      }
 
       await FirebaseService.saveLead(leadData);
 

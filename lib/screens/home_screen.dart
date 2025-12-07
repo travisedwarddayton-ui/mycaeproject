@@ -1138,11 +1138,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ElevatedButton(
           onPressed: () async {
             // Navigate to authentication screen
+            print('\n🔍 RECLAMAR BUTTON CLICKED - Preparing data...');
+            print('   _currentRecord exists: ${_currentRecord != null}');
+            
             final caeCalc = _currentRecord?.caeCalculation;
+            print('   caeCalculation: $caeCalc');
+            print('   caeCalculation keys: ${caeCalc?.keys}');
+            
             // FIXED: Changed 'results' to 'measures' - the correct key returned by calculateForRecord()
             final caeResults = caeCalc != null && caeCalc['measures'] != null
                 ? caeCalc['measures'] as Map<String, Map<String, dynamic>>
                 : null;
+            
+            print('   caeResults extracted: $caeResults');
+            print('   caeResults keys: ${caeResults?.keys}');
+            print('   caeResults values: ${caeResults?.values.map((v) => v.toString().substring(0, 50))}');
                 
             final result = await Navigator.push(
               context,
