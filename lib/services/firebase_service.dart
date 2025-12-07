@@ -25,78 +25,18 @@ class FirebaseService {
       print('   [$key]: ${leadData[key].toString().substring(0, leadData[key].toString().length < 100 ? leadData[key].toString().length : 100)}');
     }
     
-    // Try Firebase first
+    // ✅ USE MONGODB BACKEND DIRECTLY (Firestore has security rules issues)
+    print('\n🔍 Using MongoDB backend API for reliable data storage...');
+    print('   Reason: Firestore security rules may be blocking writes');
+    print('   MongoDB backend bypasses Firestore rules via server-side access');
+    
     try {
-      // Check if Firebase is initialized
-      print('\n🔍 Checking Firebase initialization...');
-      print('   Firebase.apps.isEmpty: ${Firebase.apps.isEmpty}');
-      print('   Firebase.apps.length: ${Firebase.apps.length}');
-      
-      if (Firebase.apps.isEmpty) {
-        print('⚠️ Firebase NOT initialized! Using MongoDB backend fallback...');
-        return await _saveViaMongoBackend(leadData);
-      }
-      
-      print('✅ Firebase IS initialized!');
-      print('   Firebase app name: ${Firebase.app().name}');
-      print('   Firebase app options: ${Firebase.app().options}');
-      
-      final firestore = FirebaseFirestore.instance;
-      print('✅ Firestore instance obtained');
-      
-      // Ensure timestamp is set
-      print('\n🔧 Adding metadata fields...');
-      leadData['timestamp'] = FieldValue.serverTimestamp();
-      leadData['status'] = leadData['status'] ?? 'new';
-      leadData['source'] = leadData['source'] ?? 'web_app';
-      print('   timestamp: FieldValue.serverTimestamp()');
-      print('   status: ${leadData['status']}');
-      print('   source: ${leadData['source']}');
-      
-      // Normalize email if present
-      if (leadData['email'] != null) {
-        final originalEmail = leadData['email'];
-        leadData['email'] = (leadData['email'] as String).toLowerCase();
-        print('   email normalized: $originalEmail → ${leadData['email']}');
-      }
-      
-      // CRITICAL: Log data being sent (debugging)
-      print('\n📤 FINAL leadData to be saved:');
-      print('   Email: ${leadData['email']}');
-      print('   Name: ${leadData['name']}');
-      print('   Auth Method: ${leadData['auth_method']}');
-      print('   Google UID: ${leadData['google_uid']}');
-      print('   GDPR Consent: ${leadData['gdpr_consent']}');
-      print('   Created At: ${leadData['created_at']}');
-      print('   Document keys: ${leadData.keys.toList()}');
-      
-      // Add document to 'leads' collection
-      print('\n🔥 Calling firestore.collection("leads").add()...');
-      final docRef = await firestore.collection('leads').add(leadData);
-      
-      print('\n✅ ✅ ✅ FIREBASE: LEAD SAVED SUCCESSFULLY! ✅ ✅ ✅');
-      print('   Document ID: ${docRef.id}');
-      print('   Collection: leads');
-      print('   Email: ${leadData['email']}');
+      return await _saveViaMongoBackend(leadData);
+    } catch (backendError) {
+      print('\n❌ ❌ ❌ MONGODB BACKEND ERROR! ❌ ❌ ❌');
+      print('   Exception: $backendError');
       print('╚════════════════════════════════════════════════════════════════════╝\n');
-      
-      return docRef.id;
-    } catch (e, stackTrace) {
-      print('\n❌ ❌ ❌ FIREBASE ERROR! ❌ ❌ ❌');
-      print('   Exception: $e');
-      print('   Exception Type: ${e.runtimeType}');
-      print('   Stack trace:');
-      print('   $stackTrace');
-      print('\n⚠️ Attempting MongoDB backend fallback...');
-      
-      // Fallback to MongoDB backend
-      try {
-        return await _saveViaMongoBackend(leadData);
-      } catch (backendError) {
-        print('❌ MongoDB Backend ALSO failed: $backendError');
-        print('╚════════════════════════════════════════════════════════════════════╝\n');
-        throw Exception('Error al guardar lead: Firebase falló y backend también');
-      }
+      throw Exception('Error al guardar lead: $backendError');
     }
   }
   
