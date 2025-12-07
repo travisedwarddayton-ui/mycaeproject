@@ -16,23 +16,13 @@ window.googleAuthBridge = {
    * @param {string} stateData - Optional OAuth state parameter to preserve data during redirect
    */
   signIn: function(stateData) {
-    console.log('🌐 Google Auth Bridge: Starting sign-in with REDIRECT...');
-    console.log('   Using redirect instead of popup for better reliability');
+    console.log('🌐 Google Auth Bridge: Starting POPUP-based sign-in...');
+    console.log('   ✅ Using popup for immediate response (NO redirect, NO page reload)');
     
+    // ✅ POPUP AUTH: stateData parameter is IGNORED (not needed)
+    // Data stays in Dart widget memory, no need to preserve via OAuth state
     if (stateData) {
-      console.log('📦 OAuth state parameter provided:');
-      console.log('   Length:', stateData.length, 'bytes');
-      console.log('   Preview:', stateData.substring(0, 50) + '...');
-      
-      // Store state in sessionStorage as backup
-      try {
-        sessionStorage.setItem('oauth_state_backup', stateData);
-        console.log('✅ State backed up to sessionStorage');
-      } catch (e) {
-        console.warn('⚠️ Failed to backup state to sessionStorage:', e);
-      }
-    } else {
-      console.log('ℹ️ No OAuth state parameter provided (using localStorage fallback)');
+      console.warn('⚠️ stateData parameter provided but IGNORED (popup auth doesn\'t need it)');
     }
     
     return new Promise((resolve, reject) => {
@@ -49,30 +39,19 @@ window.googleAuthBridge = {
         provider.addScope('email');
         provider.addScope('profile');
         
-        // CRITICAL: Store OAuth state in sessionStorage BEFORE redirect
-        // Firebase signInWithRedirect does NOT preserve custom state parameters!
-        if (stateData) {
-          try {
-            sessionStorage.setItem('oauth_state_backup', stateData);
-            console.log('✅ OAuth state saved to sessionStorage');
-            console.log('   Length:', stateData.length, 'bytes');
-            console.log('   Preview:', stateData.substring(0, 50) + '...');
-          } catch (e) {
-            console.error('❌ Failed to save OAuth state to sessionStorage:', e);
-          }
-        }
-        
         console.log('🔍 Calling firebase.auth().signInWithPopup()...');
         console.log('   This will open Google sign-in in a popup window');
-        console.log('   ⚠️ Changed from redirect to popup to avoid Firebase Hosting dependency');
+        console.log('   ✅ Popup returns immediately to same page (data stays in memory)');
         
-        // Use POPUP instead of redirect (avoids Firebase Hosting init.js requirement)
+        // Use POPUP (no page reload, data stays in Dart widget memory)
         firebase.auth().signInWithPopup(provider)
           .then((result) => {
-            console.log('✅ Popup sign-in successful!');
+            console.log('✅ ✅ ✅ Popup sign-in successful! ✅ ✅ ✅');
             console.log('   User:', result.user.email);
+            console.log('   UID:', result.user.uid);
+            console.log('   Display Name:', result.user.displayName);
             
-            // Return user data immediately (no page reload needed)
+            // Return user data immediately (no page reload, no state needed)
             const userData = {
               uid: result.user.uid,
               email: result.user.email || '',
@@ -80,12 +59,7 @@ window.googleAuthBridge = {
               photoUrl: result.user.photoURL || ''
             };
             
-            // Add OAuth state from sessionStorage if available
-            if (stateData) {
-              userData.state = stateData;
-              console.log('✅ OAuth state included in response');
-            }
-            
+            console.log('✅ Returning user data to Flutter (Dart widget data still in memory)');
             resolve(userData);
           })
           .catch(error => {

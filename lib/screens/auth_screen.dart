@@ -280,84 +280,25 @@ class _AuthScreenState extends State<AuthScreen> {
     
     print('✅ GDPR accepted - proceeding');
 
-    // Prepare data to preserve during OAuth redirect
-    String? oauthState;
-    if (kIsWeb) {
-      try {
-        final dataToPreserve = {
-          'vehicle_data': widget.vehicleData ?? {},
-          'cae_results': widget.caeResults ?? {},
-          'gdpr_consent': true,
-          'timestamp': DateTime.now().millisecondsSinceEpoch,
-        };
-        
-        // Encode to JSON then Base64 URL-safe
-        final jsonString = jsonEncode(dataToPreserve);
-        final base64State = base64Url.encode(utf8.encode(jsonString));
-        
-        print('📦 OAuth state parameter created:');
-        print('   JSON size: ${jsonString.length} bytes');
-        print('   Base64 size: ${base64State.length} bytes');
-        print('   OAuth limit: 2048 bytes');
-        
-        if (base64State.length < 2000) {
-          oauthState = base64State;
-          print('✅ Using OAuth state parameter (${base64State.length} bytes)');
-        } else {
-          print('⚠️ State too large (${base64State.length} bytes), using localStorage fallback');
-          oauthState = null;
-        }
-      } catch (e) {
-        print('⚠️ Failed to create OAuth state: $e');
-        print('   Falling back to localStorage');
-        oauthState = null;
-      }
+    // ✅ POPUP-BASED AUTH: No need for OAuth state or localStorage
+    // Data stays in memory (widget.vehicleData and widget.caeResults)
+    print('\n🔍 Step 2: Using POPUP-based authentication');
+    print('   vehicleData available: ${widget.vehicleData != null}');
+    print('   caeResults available: ${widget.caeResults != null}');
+    if (widget.caeResults != null) {
+      print('   caeResults keys: ${widget.caeResults!.keys}');
     }
-
-    // Store vehicle data and GDPR consent in localStorage as fallback
-    if (kIsWeb && oauthState == null) {
-      print('💾 Storing data in localStorage (fallback)...');
-      final storage = html.window.localStorage;
-      storage['pending_google_auth_vehicle_data'] = jsonEncode(widget.vehicleData ?? {});
-      storage['pending_google_auth_cae_results'] = jsonEncode(widget.caeResults ?? {});
-      storage['pending_google_auth_gdpr_consent'] = 'true';
-      print('✅ Data stored in localStorage');
-    } else if (oauthState != null) {
-      print('✅ Using OAuth state parameter (no localStorage needed)');
-    }
-
-    // NOTE: Don't set _isLoading = true here because:
-    // - This will redirect to Google (page reload)
-    // - Loading state will persist after redirect back
-    // - Button will appear disabled when user returns
-    // Instead, just show a brief message and redirect immediately
-    
-    print('🔍 Step 2: Showing redirect message...');
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(oauthState != null 
-              ? 'Redirigiendo a Google (OAuth state: ${oauthState.length} bytes)...'
-              : 'Redirigiendo a Google...'),
-          duration: const Duration(seconds: 2),
-          backgroundColor: Colors.blue,
-        ),
-      );
-    }
-    print('✅ Message shown');
 
     try {
-      print('🔍 Step 3: Creating GoogleAuthWebBridge instance...');
+      print('\n🔍 Step 3: Creating GoogleAuthWebBridge instance...');
       final bridge = GoogleAuthWebBridge();
       print('✅ GoogleAuthWebBridge created');
       
-      print('🔍 Step 4: Calling signInWithGoogle()...');
-      if (oauthState != null) {
-        print('   Passing OAuth state parameter (${oauthState.length} bytes)');
-      }
-      print('   This will redirect to Google sign-in page');
+      print('\n🔍 Step 4: Opening Google Sign-In POPUP...');
+      print('   This will open a popup window (NO redirect, NO page reload)');
+      print('   Data will remain in memory during popup');
       
-      final userData = await bridge.signInWithGoogle(stateData: oauthState);
+      final userData = await bridge.signInWithGoogle();
       
       print('✅ Step 5: Got user data from Google!');
       print('   Name: ${userData['name']}');

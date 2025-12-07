@@ -31,12 +31,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.initState();
     _loadClients();
     
-    // Check for Google Auth redirect result on home screen load
-    if (kIsWeb) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _checkGoogleAuthRedirectResult();
-      });
-    }
+    // ✅ DISABLED: No longer using redirect-based auth
+    // We now use popup-based auth in AuthScreen which returns immediately
+    // OLD CODE: Would check for redirect result and save data
+    // if (kIsWeb) {
+    //   WidgetsBinding.instance.addPostFrameCallback((_) {
+    //     _checkGoogleAuthRedirectResult();
+    //   });
+    // }
   }
   
   /// Check if user just returned from Google Auth redirect
