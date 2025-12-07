@@ -4,17 +4,18 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 /// Web-specific Google Auth using JavaScript bridge
-/// Bypasses Flutter's Firebase plugin to avoid platform channel issues
+/// Uses POPUP-based authentication (no redirect, no page reload)
 class GoogleAuthWebBridge {
-  /// Sign in with Google using REDIRECT flow (more reliable)
-  /// This will redirect to Google, then return to this page
-  /// [stateData] Optional OAuth state parameter to preserve data during redirect
+  /// Sign in with Google using POPUP flow
+  /// Opens popup window, returns immediately to same page (data stays in memory)
+  /// [stateData] IGNORED - popup doesn't need state preservation
   Future<Map<String, String>> signInWithGoogle({String? stateData}) async {
-    print('🌐 Using Google Auth Bridge with REDIRECT (pure JavaScript)');
-    print('   Redirect is more reliable than popup');
+    print('🌐 Using Google Auth Bridge with POPUP (pure JavaScript)');
+    print('   ✅ Popup opens, user signs in, popup closes, code continues');
+    print('   ✅ NO redirect, NO page reload, data stays in widget memory');
     
     if (stateData != null) {
-      print('📦 OAuth state parameter provided: ${stateData.length} bytes');
+      print('⚠️ stateData parameter IGNORED (popup auth doesn\'t need it)');
     }
     
     try {
@@ -37,33 +38,40 @@ class GoogleAuthWebBridge {
         throw Exception('Firebase not available in JavaScript');
       }
       
-      print('🔍 Calling bridge.signIn() with redirect...');
-      if (stateData != null) {
-        print('   Passing OAuth state parameter (${stateData.length} bytes)');
-      }
-      print('   This will redirect to Google sign-in page');
+      print('🔍 Calling bridge.signIn() with POPUP...');
+      print('   ✅ This will open a popup window (NOT redirect)');
+      print('   ✅ Popup will close automatically after sign-in');
       
-      // Call the signIn method with optional state - it will trigger redirect
-      final jsPromise = stateData != null 
-          ? bridge.callMethod('signIn', [stateData])
-          : bridge.callMethod('signIn');
+      // Call the signIn method (stateData ignored by JavaScript)
+      final jsPromise = bridge.callMethod('signIn');
       
       // Convert JavaScript Promise to Dart Future
       final completer = Completer<Map<String, String>>();
       
       // Handle promise resolution
       void successCallback(dynamic result) {
-        print('✅ Redirect initiated!');
-        print('   Page will redirect to Google now...');
+        print('✅ ✅ ✅ POPUP SIGN-IN SUCCESSFUL! ✅ ✅ ✅');
         
-        // For redirect, we get { redirecting: true }
-        // The actual user data will be retrieved after redirect returns
-        completer.complete({
-          'uid': 'redirecting',
-          'email': 'redirecting',
-          'name': 'Redirecting to Google...',
-          'photoUrl': '',
-        });
+        // Extract user data from JavaScript result
+        try {
+          final jsObject = result as js.JsObject;
+          final userData = <String, String>{
+            'uid': jsObject['uid']?.toString() ?? '',
+            'email': jsObject['email']?.toString() ?? '',
+            'name': jsObject['name']?.toString() ?? '',
+            'photoUrl': jsObject['photoUrl']?.toString() ?? '',
+          };
+          
+          print('   User UID: ${userData['uid']}');
+          print('   User Email: ${userData['email']}');
+          print('   User Name: ${userData['name']}');
+          print('   ✅ Returning to Dart code (widget data still in memory)');
+          
+          completer.complete(userData);
+        } catch (e) {
+          print('❌ Error extracting user data: $e');
+          completer.completeError(Exception('Failed to extract user data'));
+        }
       }
       
       // Handle promise rejection
