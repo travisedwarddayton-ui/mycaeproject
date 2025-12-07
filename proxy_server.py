@@ -17,10 +17,18 @@ class ProxyHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, **kwargs)
     
     def end_headers(self):
-        # Add CORS headers
+        # Add CORS headers for Firebase Auth popup compatibility
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        
+        # CRITICAL: Allow popup communication for Firebase Auth
+        # Set Cross-Origin-Opener-Policy to allow popup window communication
+        self.send_header('Cross-Origin-Opener-Policy', 'unsafe-none')
+        
+        # Allow embedding in iframes (if needed)
+        self.send_header('X-Frame-Options', 'ALLOWALL')
+        
         super().end_headers()
     
     def do_GET(self):
