@@ -35,12 +35,14 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void initState() {
     super.initState();
-    // Check for Google Auth redirect result on page load
-    if (kIsWeb) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _checkGoogleAuthRedirectResult();
-      });
-    }
+    // ✅ DISABLED: No longer checking for redirect result
+    // We now use popup-based auth which returns immediately
+    // OLD CODE: Would cause duplicate save with empty data
+    // if (kIsWeb) {
+    //   WidgetsBinding.instance.addPostFrameCallback((_) {
+    //     _checkGoogleAuthRedirectResult();
+    //   });
+    // }
   }
 
   @override
