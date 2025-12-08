@@ -8,10 +8,106 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
 import sys
+from datetime import datetime
+from pymongo import MongoClient
+from pymongo.errors import ConnectionFailure, DuplicateKeyError
+from bson import ObjectId
+import json
 from gemini_pdf_extractor import GeminiPDFExtractor
+
+# Try importing Firebase Admin SDK
+try:
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+    FIREBASE_AVAILABLE = True
+except ImportError:
+    FIREBASE_AVAILABLE = False
+    print("⚠️  Firebase Admin SDK not installed")
 
 app = Flask(__name__)
 CORS(app)  # Enable CORS for Flutter web app
+
+# Database Configuration
+DB_TYPE = None  # Will be set to 'firestore', 'mongodb', 'memory', or None
+firestore_db = None
+mongo_client = None
+mongo_db = None
+leads_collection = None
+
+# In-memory storage for testing (temporary fallback)
+IN_MEMORY_LEADS = []
+IN_MEMORY_COUNTER = 0
+
+# Try Firebase Firestore first
+if FIREBASE_AVAILABLE:
+    firebase_key_path = os.getenv('FIREBASE_KEY_PATH', '/home/user/flutter_app_tra020/backend/firebase-key.json')
+    
+    if os.path.exists(firebase_key_path):
+        try:
+            cred = credentials.Certificate(firebase_key_path)
+            firebase_admin.initialize_app(cred)
+            firestore_db = firestore.client()
+            DB_TYPE = 'firestore'
+            
+            print("✅ Firebase Firestore connected successfully")
+            print(f"   Service Account: {firebase_key_path}")
+            print(f"   Collection: leads")
+        except Exception as e:
+            print(f"❌ Firebase initialization failed: {e}")
+            firestore_db = None
+    else:
+        print(f"⚠️  Firebase key not found at: {firebase_key_path}")
+        print("   To enable Firestore, place your service account key at this location")
+
+# If Firestore not available, try MongoDB
+if DB_TYPE is None:
+    MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
+    MONGODB_DB = os.getenv('MONGODB_DB', 'cae_checker')
+    
+    try:
+        mongo_client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=5000)
+        # Test connection
+        mongo_client.admin.command('ping')
+        mongo_db = mongo_client[MONGODB_DB]
+        leads_collection = mongo_db['leads']
+        
+        # Create indexes for better query performance
+        leads_collection.create_index('email')
+        leads_collection.create_index('created_at')
+        leads_collection.create_index('status')
+        
+        DB_TYPE = 'mongodb'
+        print("✅ MongoDB connected successfully")
+        print(f"   Database: {MONGODB_DB}")
+        print(f"   Collection: leads")
+    except ConnectionFailure as e:
+        print(f"❌ MongoDB connection failed: {e}")
+        mongo_client = None
+    except Exception as e:
+        print(f"⚠️  MongoDB setup error: {e}")
+        mongo_client = None
+
+if DB_TYPE is None:
+    # Enable in-memory storage for testing
+    DB_TYPE = 'memory'
+    print("")
+    print("=" * 80)
+    print("⚠️  USING IN-MEMORY STORAGE (TESTING ONLY)")
+    print("=" * 80)
+    print("⚠️  Data will be stored in memory (lost on restart)")
+    print("⚠️  This is for TESTING - configure real database for production")
+    print("")
+    print("To enable REAL database persistence:")
+    print("")
+    print("OPTION 1: Firebase Firestore")
+    print("  - Save service account key as: firebase-key.json")
+    print("  - Restart backend")
+    print("")
+    print("OPTION 2: MongoDB Atlas")
+    print("  - Set: export MONGODB_URI='your_connection_string'")
+    print("  - Restart backend")
+    print("=" * 80)
+    print("")
 
 # Initialize Gemini extractor
 try:
@@ -30,7 +126,9 @@ def health_check():
     return jsonify({
         'status': 'healthy',
         'service': 'CAE Express TRA020 - Gemini PDF Extractor',
-        'gemini_configured': extractor is not None
+        'gemini_configured': extractor is not None,
+        'database_type': DB_TYPE,
+        'database_connected': DB_TYPE is not None
     })
 
 
@@ -98,6 +196,324 @@ def extract_pdf():
             'success': False,
             'error': str(e),
             'message': 'PDF extraction failed'
+        }), 500
+
+
+@app.route('/api/save-lead', methods=['POST'])
+def save_lead():
+    """
+    Save lead data to database (Firestore or MongoDB)
+    
+    Request:
+        POST /api/save-lead
+        Content-Type: application/json
+        Body: lead data with vehicle_data and cae_results
+    
+    Response:
+        JSON with lead_id
+    """
+    
+    # Database is always available (firestore, mongodb, or memory)
+    # No need to check for None anymore since we have in-memory fallback
+    
+    try:
+        lead_data = request.get_json()
+        
+        # Validate required fields
+        if not lead_data.get('email'):
+            return jsonify({
+                'success': False,
+                'error': 'Email is required'
+            }), 400
+        
+        # Add server timestamps
+        timestamp = datetime.utcnow()
+        lead_data['created_at'] = timestamp
+        lead_data['updated_at'] = timestamp
+        
+        # Set default status if not provided
+        if 'status' not in lead_data:
+            lead_data['status'] = 'new'
+        
+        lead_id = None
+        
+        # Save to appropriate database
+        if DB_TYPE == 'memory':
+            # In-memory storage for testing
+            global IN_MEMORY_COUNTER
+            IN_MEMORY_COUNTER += 1
+            lead_id = f"memory_{IN_MEMORY_COUNTER}_{lead_data.get('email', 'unknown').replace('@', '_').replace('.', '_')}"
+            lead_data['id'] = lead_id
+            IN_MEMORY_LEADS.append(lead_data.copy())
+            
+            print("\n" + "=" * 80)
+            print("⚠️  LEAD SAVED TO IN-MEMORY STORAGE (TESTING ONLY)")
+            print("=" * 80)
+            print("⚠️  Data will be LOST when backend restarts!")
+            print("⚠️  Configure Firebase or MongoDB for production")
+            
+        elif DB_TYPE == 'firestore':
+            # Save to Firestore
+            doc_ref = firestore_db.collection('leads').document()
+            lead_data_firestore = lead_data.copy()
+            # Convert datetime to Firestore timestamp
+            lead_data_firestore['created_at'] = firestore.SERVER_TIMESTAMP
+            lead_data_firestore['updated_at'] = firestore.SERVER_TIMESTAMP
+            doc_ref.set(lead_data_firestore)
+            lead_id = doc_ref.id
+            
+            print("\n" + "=" * 80)
+            print("✅ LEAD SAVED TO FIREBASE FIRESTORE")
+            print("=" * 80)
+            
+        elif DB_TYPE == 'mongodb':
+            # Save to MongoDB
+            result = leads_collection.insert_one(lead_data)
+            lead_id = str(result.inserted_id)
+            
+            print("\n" + "=" * 80)
+            print("✅ LEAD SAVED TO MONGODB")
+            print("=" * 80)
+        
+        # Common print output
+        print(f"Lead ID: {lead_id}")
+        print(f"Email: {lead_data.get('email')}")
+        print(f"Name: {lead_data.get('name')}")
+        print(f"Auth Method: {lead_data.get('auth_method')}")
+        print(f"Vehicle: {lead_data.get('vehicle_data', {}).get('matricula', 'N/A')}")
+        print(f"CAE Results: {list(lead_data.get('cae_results', {}).keys())}")
+        print(f"Status: {lead_data.get('status')}")
+        print(f"Database: {DB_TYPE.upper()}")
+        print("=" * 80)
+        print()
+        
+        return jsonify({
+            'success': True,
+            'lead_id': lead_id,
+            'message': f'Lead saved successfully to {DB_TYPE.capitalize()}',
+            'database': DB_TYPE
+        }), 201
+        
+    except DuplicateKeyError:
+        return jsonify({
+            'success': False,
+            'error': 'Duplicate lead entry',
+            'message': 'A lead with this email already exists'
+        }), 409
+    except Exception as e:
+        print(f"❌ Error saving lead: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/leads/all', methods=['GET'])
+def get_all_leads():
+    """Get all leads from database (Firestore, MongoDB, or Memory)"""
+    
+    try:
+        leads = []
+        
+        if DB_TYPE == 'memory':
+            # Return in-memory leads
+            leads = [lead.copy() for lead in IN_MEMORY_LEADS]
+            # Sort by created_at descending
+            leads.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+            
+        elif DB_TYPE == 'firestore':
+            # Get all leads from Firestore
+            docs = firestore_db.collection('leads').order_by('created_at', direction=firestore.Query.DESCENDING).stream()
+            for doc in docs:
+                lead = doc.to_dict()
+                lead['id'] = doc.id
+                # Convert Firestore timestamps to ISO strings
+                if 'created_at' in lead and hasattr(lead['created_at'], 'isoformat'):
+                    lead['created_at'] = lead['created_at'].isoformat()
+                if 'updated_at' in lead and hasattr(lead['updated_at'], 'isoformat'):
+                    lead['updated_at'] = lead['updated_at'].isoformat()
+                leads.append(lead)
+                
+        elif DB_TYPE == 'mongodb':
+            # Get all leads from MongoDB
+            leads_cursor = leads_collection.find().sort('created_at', -1)
+            leads = list(leads_cursor)
+            
+            # Convert ObjectId to string for JSON serialization
+            for lead in leads:
+                lead['id'] = str(lead['_id'])
+                del lead['_id']
+                # Convert datetime to ISO string
+                if 'created_at' in lead and hasattr(lead['created_at'], 'isoformat'):
+                    lead['created_at'] = lead['created_at'].isoformat()
+                if 'updated_at' in lead and hasattr(lead['updated_at'], 'isoformat'):
+                    lead['updated_at'] = lead['updated_at'].isoformat()
+        
+        return jsonify({
+            'success': True,
+            'count': len(leads),
+            'leads': leads,
+            'database': DB_TYPE
+        })
+        
+    except Exception as e:
+        print(f"❌ Error retrieving leads: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'leads': []
+        }), 500
+
+
+@app.route('/api/leads/<lead_id>/status', methods=['PUT'])
+def update_lead_status(lead_id):
+    """Update lead status in database (Firestore, MongoDB, or Memory)"""
+    
+    try:
+        data = request.get_json()
+        status = data.get('status')
+        
+        if not status:
+            return jsonify({
+                'success': False,
+                'error': 'Status is required'
+            }), 400
+        
+        if DB_TYPE == 'memory':
+            # Update in-memory lead
+            found = False
+            for lead in IN_MEMORY_LEADS:
+                if lead.get('id') == lead_id:
+                    lead['status'] = status
+                    lead['updated_at'] = datetime.utcnow()
+                    found = True
+                    break
+            
+            if not found:
+                return jsonify({
+                    'success': False,
+                    'error': 'Lead not found'
+                }), 404
+            
+        elif DB_TYPE == 'firestore':
+            # Update in Firestore
+            doc_ref = firestore_db.collection('leads').document(lead_id)
+            doc = doc_ref.get()
+            
+            if not doc.exists:
+                return jsonify({
+                    'success': False,
+                    'error': 'Lead not found'
+                }), 404
+            
+            doc_ref.update({
+                'status': status,
+                'updated_at': firestore.SERVER_TIMESTAMP
+            })
+            
+        elif DB_TYPE == 'mongodb':
+            # Update in MongoDB
+            try:
+                obj_id = ObjectId(lead_id)
+            except:
+                return jsonify({
+                    'success': False,
+                    'error': 'Invalid lead ID format'
+                }), 400
+            
+            result = leads_collection.update_one(
+                {'_id': obj_id},
+                {
+                    '$set': {
+                        'status': status,
+                        'updated_at': datetime.utcnow()
+                    }
+                }
+            )
+            
+            if result.matched_count == 0:
+                return jsonify({
+                    'success': False,
+                    'error': 'Lead not found'
+                }), 404
+        
+        print(f"\n✅ Lead status updated: {lead_id} → {status} ({DB_TYPE.upper()})\n")
+        
+        return jsonify({
+            'success': True,
+            'message': f'Lead status updated to {status}',
+            'database': DB_TYPE
+        })
+        
+    except Exception as e:
+        print(f"❌ Error updating lead status: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
+@app.route('/api/leads/user/<email>', methods=['GET'])
+def get_user_leads(email):
+    """Get leads for a specific user from database (Firestore, MongoDB, or Memory)"""
+    
+    try:
+        leads = []
+        
+        if DB_TYPE == 'memory':
+            # Filter in-memory leads by email
+            leads = [lead.copy() for lead in IN_MEMORY_LEADS if lead.get('email') == email]
+            # Sort by created_at descending
+            leads.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+            
+        elif DB_TYPE == 'firestore':
+            # Find leads by email in Firestore
+            docs = firestore_db.collection('leads').where('email', '==', email).order_by('created_at', direction=firestore.Query.DESCENDING).stream()
+            for doc in docs:
+                lead = doc.to_dict()
+                lead['id'] = doc.id
+                if 'created_at' in lead and hasattr(lead['created_at'], 'isoformat'):
+                    lead['created_at'] = lead['created_at'].isoformat()
+                if 'updated_at' in lead and hasattr(lead['updated_at'], 'isoformat'):
+                    lead['updated_at'] = lead['updated_at'].isoformat()
+                leads.append(lead)
+                
+        elif DB_TYPE == 'mongodb':
+            # Find leads by email in MongoDB
+            leads_cursor = leads_collection.find({'email': email}).sort('created_at', -1)
+            leads = list(leads_cursor)
+            
+            # Convert ObjectId to string for JSON serialization
+            for lead in leads:
+                lead['id'] = str(lead['_id'])
+                del lead['_id']
+                if 'created_at' in lead and hasattr(lead['created_at'], 'isoformat'):
+                    lead['created_at'] = lead['created_at'].isoformat()
+                if 'updated_at' in lead and hasattr(lead['updated_at'], 'isoformat'):
+                    lead['updated_at'] = lead['updated_at'].isoformat()
+        
+        return jsonify({
+            'success': True,
+            'email': email,
+            'count': len(leads),
+            'leads': leads,
+            'database': DB_TYPE
+        })
+        
+    except Exception as e:
+        print(f"❌ Error retrieving user leads: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'leads': []
         }), 500
 
 

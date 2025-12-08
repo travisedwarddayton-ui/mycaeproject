@@ -16,13 +16,20 @@ window.googleAuthBridge = {
    * @param {string} stateData - Optional OAuth state parameter to preserve data during redirect
    */
   signIn: function(stateData) {
-    console.log('🌐 Google Auth Bridge: Starting POPUP-based sign-in...');
-    console.log('   ✅ Using popup for immediate response (NO redirect, NO page reload)');
+    console.log('🌐 Google Auth Bridge: Starting REDIRECT-based sign-in...');
+    console.log('   ✅ Using redirect to avoid popup blockers');
+    console.log('   ✅ Data will be preserved in sessionStorage during redirect');
     
-    // ✅ POPUP AUTH: stateData parameter is IGNORED (not needed)
-    // Data stays in Dart widget memory, no need to preserve via OAuth state
+    // Save state data to sessionStorage before redirect
     if (stateData) {
-      console.warn('⚠️ stateData parameter provided but IGNORED (popup auth doesn\'t need it)');
+      try {
+        sessionStorage.setItem('oauth_state_backup', stateData);
+        console.log('✅ State data saved to sessionStorage (length:', stateData.length, 'bytes)');
+      } catch (e) {
+        console.error('❌ Failed to save state to sessionStorage:', e);
+      }
+    } else {
+      console.warn('⚠️ No stateData provided - vehicle and CAE data may be lost during redirect!');
     }
     
     return new Promise((resolve, reject) => {
@@ -39,36 +46,18 @@ window.googleAuthBridge = {
         provider.addScope('email');
         provider.addScope('profile');
         
-        console.log('🔍 Calling firebase.auth().signInWithPopup()...');
-        console.log('   This will open Google sign-in in a popup window');
-        console.log('   ✅ Popup returns immediately to same page (data stays in memory)');
+        console.log('🔍 Calling firebase.auth().signInWithRedirect()...');
+        console.log('   This will redirect to Google sign-in page');
+        console.log('   ✅ No popups = no popup blockers');
+        console.log('   ✅ Page will reload after sign-in');
         
-        // Use POPUP (no page reload, data stays in Dart widget memory)
-        firebase.auth().signInWithPopup(provider)
-          .then((result) => {
-            console.log('✅ ✅ ✅ Popup sign-in successful! ✅ ✅ ✅');
-            console.log('   User:', result.user.email);
-            console.log('   UID:', result.user.uid);
-            console.log('   Display Name:', result.user.displayName);
-            
-            // Return user data immediately (no page reload, no state needed)
-            const userData = {
-              uid: result.user.uid,
-              email: result.user.email || '',
-              name: result.user.displayName || 'Usuario Google',
-              photoUrl: result.user.photoURL || ''
-            };
-            
-            console.log('✅ Returning user data to Flutter (Dart widget data still in memory)');
-            resolve(userData);
-          })
-          .catch(error => {
-            console.error('❌ Firebase popup error:', error);
-            console.error('   Error code:', error.code);
-            console.error('   Error message:', error.message);
-            reject(new Error(error.message || 'Error de autenticación'));
-          });
-          
+        // Use REDIRECT (no popup blockers, page will reload)
+        firebase.auth().signInWithRedirect(provider);
+        
+        // Note: This promise won't resolve here because page redirects
+        // The actual result is handled by getRedirectResult() on page load
+        console.log('✅ Redirect initiated... page will reload soon');
+        
       } catch (error) {
         console.error('❌ Bridge error:', error);
         reject(error);

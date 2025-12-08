@@ -1,104 +1,150 @@
 #!/usr/bin/env python3
 """
-Proxy server to serve Flutter web app and proxy Gemini API requests
+Simple reverse proxy server for CAE Checker
+Routes /api/* requests to backend API (port 5061)
+Serves static files from build/web for everything else
 """
+
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 import urllib.request
+import urllib.error
 import os
+import sys
 
-PORT = 5060
-GEMINI_BACKEND_URL = "http://localhost:5061"  # Gemini PDF extraction
-MONGODB_BACKEND_URL = "http://localhost:5062"  # MongoDB lead storage
+BACKEND_HOST = 'localhost'
+BACKEND_PORT = 5061
+PROXY_PORT = 5060
+STATIC_DIR = '/home/user/flutter_app_tra020/build/web'
 
 class ProxyHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
-        # Change to build/web directory
-        os.chdir('/home/user/flutter_app_tra020/build/web')
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, directory=STATIC_DIR, **kwargs)
+    
+    def translate_path(self, path):
+        """Override translate_path to prevent handling /api/ as static files"""
+        if path.startswith('/api/'):
+            # Don't translate API paths - they'll be proxied
+            return None
+        return super().translate_path(path)
     
     def end_headers(self):
-        # Add CORS headers for Firebase Auth popup compatibility
+        # Add CORS headers
         self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
-        
-        # CRITICAL: Do NOT set Cross-Origin-Opener-Policy header!
-        # Setting it to anything (even same-origin-allow-popups) will block
-        # Firebase Auth popup communication with Google OAuth.
-        # The default behavior (no COOP header) is what Firebase Auth needs.
-        
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+        self.send_header('X-Frame-Options', 'ALLOWALL')
+        self.send_header('Content-Security-Policy', 'frame-ancestors *')
         super().end_headers()
     
-    def do_GET(self):
-        if self.path.startswith('/api/'):
-            self.proxy_request()
-        else:
-            super().do_GET()
-    
-    def do_POST(self):
-        if self.path.startswith('/api/'):
-            self.proxy_request()
-        else:
-            self.send_error(404)
-    
     def do_OPTIONS(self):
+        """Handle CORS preflight requests"""
         self.send_response(200)
         self.end_headers()
     
-    def proxy_request(self):
-        """Proxy API requests to backend"""
+    def do_GET(self):
+        """Handle GET requests - proxy API calls, serve static files otherwise"""
+        print(f'🔍 GET {self.path} - API check: {self.path.startswith("/api/")}')
+        if self.path.startswith('/api/'):
+            print(f'   → Proxying to backend')
+            self.proxy_request('GET')
+        else:
+            print(f'   → Serving static file')
+            super().do_GET()
+    
+    def do_POST(self):
+        """Handle POST requests - proxy to backend API"""
+        if self.path.startswith('/api/'):
+            self.proxy_request('POST')
+        else:
+            self.send_error(404, 'Not Found')
+    
+    def do_PUT(self):
+        """Handle PUT requests - proxy to backend API"""
+        if self.path.startswith('/api/'):
+            self.proxy_request('PUT')
+        else:
+            self.send_error(404, 'Not Found')
+    
+    def proxy_request(self, method):
+        """Proxy request to backend API"""
         try:
-            # Route to appropriate backend based on endpoint
-            if self.path.startswith('/api/save-lead') or \
-               self.path.startswith('/api/leads/'):
-                # MongoDB backend for lead storage
-                backend_url = MONGODB_BACKEND_URL
-                backend_path = self.path
-            elif self.path == '/api/health':
-                # Gemini backend health check
-                backend_url = GEMINI_BACKEND_URL
-                backend_path = '/health'
-            else:
-                # Gemini backend for PDF extraction
-                backend_url = GEMINI_BACKEND_URL
-                backend_path = self.path
+            # Build backend URL
+            backend_url = f'http://{BACKEND_HOST}:{BACKEND_PORT}{self.path}'
             
-            url = f"{backend_url}{backend_path}"
-            
-            # Get request body for POST
-            content_length = self.headers.get('Content-Length')
-            body = self.rfile.read(int(content_length)) if content_length else None
+            # Read request body for POST/PUT
+            content_length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(content_length) if content_length > 0 else None
             
             # Create request
-            req = urllib.request.Request(url, data=body, method=self.command)
+            req = urllib.request.Request(
+                backend_url,
+                data=body,
+                method=method
+            )
             
-            # Copy ALL headers (not just Content-Type)
-            for header, value in self.headers.items():
-                if header.lower() not in ['host', 'connection']:
-                    req.add_header(header, value)
+            # Copy relevant headers
+            for header in ['Content-Type', 'Authorization']:
+                if header in self.headers:
+                    req.add_header(header, self.headers[header])
             
-            print(f"🔄 Proxying: {self.command} {self.path} → {url}")
-            print(f"   Content-Type: {self.headers.get('Content-Type')}")
-            print(f"   Content-Length: {content_length}")
-            
-            # Send to backend
-            with urllib.request.urlopen(req, timeout=60) as response:
+            # Send request to backend
+            with urllib.request.urlopen(req, timeout=30) as response:
+                # Send response back to client
                 self.send_response(response.status)
-                self.send_header('Content-Type', response.headers.get('Content-Type', 'application/json'))
+                
+                # Copy response headers
+                for header, value in response.headers.items():
+                    if header.lower() not in ['transfer-encoding', 'connection']:
+                        self.send_header(header, value)
+                
                 self.end_headers()
+                
+                # Copy response body
                 self.wfile.write(response.read())
                 
+        except urllib.error.HTTPError as e:
+            print(f'❌ Backend HTTP error {e.code}: {e.reason}')
+            self.send_error(e.code, e.reason)
+        except urllib.error.URLError as e:
+            print(f'❌ Backend connection error: {e.reason}')
+            self.send_error(502, f'Backend unavailable: {e.reason}')
         except Exception as e:
-            print(f"❌ Proxy error for {self.path}: {e}")
-            import traceback
-            traceback.print_exc()
-            self.send_error(502, f"Backend error: {str(e)}")
+            print(f'❌ Proxy error: {e}')
+            self.send_error(500, f'Internal proxy error: {e}')
+
+def main():
+    print('=' * 80)
+    print('🚀 CAE Checker Proxy Server')
+    print('=' * 80)
+    print()
+    print(f'📁 Static files: {STATIC_DIR}')
+    print(f'🔗 Backend API: http://{BACKEND_HOST}:{BACKEND_PORT}')
+    print(f'🌐 Proxy server: http://0.0.0.0:{PROXY_PORT}')
+    print()
+    print('📋 Routes:')
+    print(f'   /api/*     → Backend API ({BACKEND_HOST}:{BACKEND_PORT})')
+    print(f'   /*         → Static files ({STATIC_DIR})')
+    print()
+    print('=' * 80)
+    print()
+    
+    # Check if static directory exists
+    if not os.path.exists(STATIC_DIR):
+        print(f'❌ ERROR: Static directory not found: {STATIC_DIR}')
+        print('   Run: cd /home/user/flutter_app_tra020 && flutter build web --release')
+        sys.exit(1)
+    
+    # Start server
+    httpd = HTTPServer(('0.0.0.0', PROXY_PORT), ProxyHandler)
+    print(f'✅ Proxy server running on port {PROXY_PORT}')
+    print('   Press Ctrl+C to stop')
+    print()
+    
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print('\n⏹️  Server stopped')
+        sys.exit(0)
 
 if __name__ == '__main__':
-    print(f"🚀 Proxy server starting on port {PORT}...")
-    print(f"   Frontend: http://0.0.0.0:{PORT}")
-    print(f"   Gemini Backend: {GEMINI_BACKEND_URL} (/api/extract-pdf, /api/health)")
-    print(f"   MongoDB Backend: {MONGODB_BACKEND_URL} (/api/save-lead, /api/leads/*)")
-    
-    server = HTTPServer(('0.0.0.0', PORT), ProxyHandler)
-    server.serve_forever()
+    main()

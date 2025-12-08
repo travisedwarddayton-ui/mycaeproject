@@ -6,7 +6,7 @@ import 'dart:convert';
 class GeminiPDFService {
   final String baseUrl;
   
-  // Use relative URL to avoid CORS issues (proxy handles backend routing)
+  // Use relative URL - proxy server routes /api/* to backend
   GeminiPDFService({this.baseUrl = ''});
   
   /// Extract ITV data from PDF using Gemini backend
