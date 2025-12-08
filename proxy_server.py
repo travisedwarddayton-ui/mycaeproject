@@ -13,6 +13,7 @@ import sys
 
 BACKEND_HOST = 'localhost'
 BACKEND_PORT = 5061
+LOGGER_PORT = 5063
 PROXY_PORT = 5060
 STATIC_DIR = '/home/user/flutter_app_tra020/build/web'
 
@@ -68,8 +69,13 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def proxy_request(self, method):
         """Proxy request to backend API"""
         try:
-            # Build backend URL
-            backend_url = f'http://{BACKEND_HOST}:{BACKEND_PORT}{self.path}'
+            # Route to appropriate backend
+            if self.path.startswith('/api/log-frontend'):
+                # Route to logger service
+                backend_url = f'http://{BACKEND_HOST}:{LOGGER_PORT}/api/log'
+            else:
+                # Route to PDF extraction API
+                backend_url = f'http://{BACKEND_HOST}:{BACKEND_PORT}{self.path}'
             
             # Read request body for POST/PUT
             content_length = int(self.headers.get('Content-Length', 0))

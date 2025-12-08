@@ -397,12 +397,15 @@ class _AuthScreenState extends State<AuthScreen> {
         );
 
         // Return success to HomeScreen so it can navigate to Dashboard
-        Navigator.pop(context, {
+        final returnData = {
           'success': true,
           'email': googleUserEmail,
           'name': googleUserName,
           'uid': googleUserId,
-        });
+        };
+        print('\n🎯 AUTH SUCCESS - Returning to HomeScreen:');
+        print('   returnData: $returnData');
+        Navigator.pop(context, returnData);
       }
     } catch (e) {
       print('❌ ====================================');

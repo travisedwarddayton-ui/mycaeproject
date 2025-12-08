@@ -12,6 +12,7 @@ import '../services/cae_calculator_helper.dart';
 import '../services/firebase_service.dart';
 import '../services/google_auth_web_bridge.dart';
 import '../services/user_session_service.dart';
+import '../services/remote_logger.dart';
 import '../widgets/euro_loading_indicator.dart';
 import 'auth_screen.dart';
 import 'dashboard_screen.dart';
@@ -342,28 +343,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   Future<void> _pickAndProcessPDF() async {
     try {
+      await RemoteLogger.info('\n🔵 STEP 1: File picker opened');
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
         allowMultiple: false,
       );
 
-      if (result == null || result.files.isEmpty) return;
+      if (result == null || result.files.isEmpty) {
+        await RemoteLogger.info('❌ STEP 1: User cancelled file selection');
+        return;
+      }
 
+      await RemoteLogger.info('✅ STEP 2: File selected - ${result.files.first.name}');
       setState(() => _isProcessing = true);
 
       final processor = ITVProcessorService(clients: _clients);
       final file = result.files.first;
 
       if (file.bytes != null) {
+        await RemoteLogger.info('🔵 STEP 3: Processing PDF with ${file.bytes!.length} bytes');
         final record = await processor.processPDF(file.bytes!, file.name);
         if (record != null) {
+          await RemoteLogger.info('✅ STEP 4: PDF processed successfully');
+          await RemoteLogger.info('   Matricula: ${record.matricula}');
+          await RemoteLogger.info('   CAE calculation available: ${record.caeCalculation != null}');
           setState(() {
             _currentRecord = record;
             _isProcessing = false;
           });
+          await RemoteLogger.info('✅ STEP 5: UI updated with results - NOW showing RECLAMAR button');
           return;
+        } else {
+          await RemoteLogger.error('❌ STEP 4: PDF processing returned null');
         }
+      } else {
+        await RemoteLogger.error('❌ STEP 3: File bytes are null');
       }
 
       setState(() => _isProcessing = false);
@@ -1335,22 +1350,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ElevatedButton(
           onPressed: () async {
             // Navigate to authentication screen
-            print('\n🔍 RECLAMAR BUTTON CLICKED - Preparing data...');
-            print('   _currentRecord exists: ${_currentRecord != null}');
+            await RemoteLogger.info('\n\n🟢🟢🟢 STEP 6: RECLAMAR BUTTON CLICKED 🟢🟢🟢');
+            await RemoteLogger.info('   _currentRecord exists: ${_currentRecord != null}');
             
             final caeCalc = _currentRecord?.caeCalculation;
-            print('   caeCalculation: $caeCalc');
-            print('   caeCalculation keys: ${caeCalc?.keys}');
+            await RemoteLogger.info('   caeCalculation keys: ${caeCalc?.keys}');
             
             // FIXED: Changed 'results' to 'measures' - the correct key returned by calculateForRecord()
             final caeResults = caeCalc != null && caeCalc['measures'] != null
                 ? caeCalc['measures'] as Map<String, Map<String, dynamic>>
                 : null;
             
-            print('   caeResults extracted: $caeResults');
-            print('   caeResults keys: ${caeResults?.keys}');
-            print('   caeResults values: ${caeResults?.values.map((v) => v.toString().substring(0, 50))}');
-                
+            await RemoteLogger.info('   caeResults keys: ${caeResults?.keys}');
+            
+            // ✅ CRITICAL FIX: Always allow saving data, even if CAE calculation failed
+            if (caeResults == null) {
+              await RemoteLogger.info('   ⚠️  No CAE measures available - will save vehicle data only');
+            }
+            
+            await RemoteLogger.info('\n🔵 STEP 7: Opening AuthScreen...');    
             final result = await Navigator.push(
               context,
               MaterialPageRoute(
@@ -1362,25 +1380,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           'fecha_matriculacion': _currentRecord!.fechaMatriculacion?.toString(),
                         }
                       : null,
-                  caeResults: caeResults,
+                  caeResults: caeResults, // Can be null - AuthScreen handles this
                 ),
               ),
             );
 
             // Navigate to Dashboard screen after successful authentication
+            await RemoteLogger.info('\n\n🟢🟢🟢 STEP 8: AUTH SCREEN RETURNED 🟢🟢🟢');
+            await RemoteLogger.info('   result: $result');
+            await RemoteLogger.info('   result type: ${result.runtimeType}');
+            await RemoteLogger.info('   mounted: $mounted');
+            
             if (result != null && mounted) {
               // Handle both old (bool) and new (Map) return formats
               String? userEmail;
               
               if (result is Map<String, dynamic> && result['success'] == true) {
+                await RemoteLogger.info('   ✅ Got Map result with success=true');
                 userEmail = result['email'] as String?;
+                await RemoteLogger.info('   userEmail from result: $userEmail');
               } else if (result == true) {
+                await RemoteLogger.info('   ✅ Got boolean true result');
                 // Fallback: get from session
                 final userSession = await UserSessionService.getUserSession();
                 userEmail = userSession?['email'];
+                await RemoteLogger.info('   userEmail from session: $userEmail');
+              } else {
+                await RemoteLogger.error('   ❌ Result format not recognized: $result');
               }
               
               if (userEmail != null && userEmail.isNotEmpty) {
+                await RemoteLogger.info('   🚀 Navigating to Dashboard with email: $userEmail');
                 // Navigate to dashboard/reports screen
                 Navigator.pushReplacement(
                   context,
@@ -1390,7 +1420,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                 );
+              } else {
+                await RemoteLogger.error('   ❌ userEmail is null or empty, NOT navigating');
               }
+            } else {
+              await RemoteLogger.error('   ❌ result is null or not mounted');
             }
           },
           style: ElevatedButton.styleFrom(
