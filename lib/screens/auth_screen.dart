@@ -396,15 +396,13 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         );
 
-        // Navigate directly to Dashboard
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) => DashboardScreen(
-              userEmail: googleUserEmail,
-            ),
-          ),
-        );
+        // Return success to HomeScreen so it can navigate to Dashboard
+        Navigator.pop(context, {
+          'success': true,
+          'email': googleUserEmail,
+          'name': googleUserName,
+          'uid': googleUserId,
+        });
       }
     } catch (e) {
       print('❌ ====================================');

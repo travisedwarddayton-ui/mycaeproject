@@ -1368,16 +1368,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             );
 
             // Navigate to Dashboard screen after successful authentication
-            if (result == true && mounted) {
-              // Get user session to navigate to dashboard
-              final userSession = await UserSessionService.getUserSession();
-              if (userSession != null) {
+            if (result != null && mounted) {
+              // Handle both old (bool) and new (Map) return formats
+              String? userEmail;
+              
+              if (result is Map<String, dynamic> && result['success'] == true) {
+                userEmail = result['email'] as String?;
+              } else if (result == true) {
+                // Fallback: get from session
+                final userSession = await UserSessionService.getUserSession();
+                userEmail = userSession?['email'];
+              }
+              
+              if (userEmail != null && userEmail.isNotEmpty) {
                 // Navigate to dashboard/reports screen
                 Navigator.pushReplacement(
                   context,
                   MaterialPageRoute(
                     builder: (context) => DashboardScreen(
-                      userEmail: userSession['email']!,
+                      userEmail: userEmail!, // Safe because of null check above
                     ),
                   ),
                 );
