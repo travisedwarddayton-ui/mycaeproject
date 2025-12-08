@@ -93,8 +93,8 @@ class ProxyHandler(SimpleHTTPRequestHandler):
                 if header in self.headers:
                     req.add_header(header, self.headers[header])
             
-            # Send request to backend
-            with urllib.request.urlopen(req, timeout=30) as response:
+            # Send request to backend (120s timeout for Gemini API)
+            with urllib.request.urlopen(req, timeout=120) as response:
                 # Send response back to client
                 self.send_response(response.status)
                 
