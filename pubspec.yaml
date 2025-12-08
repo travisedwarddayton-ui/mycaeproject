@@ -41,6 +41,9 @@ dependencies:
   # HTTP client for Gemini backend API
   http: 1.2.2
   
+  # User session management
+  shared_preferences: 2.5.3
+  
   # PDF text extraction (legacy - now using Gemini LLM)
   syncfusion_flutter_pdf: 26.2.14
   

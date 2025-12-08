@@ -5,6 +5,7 @@ import 'dart:html' as html;
 import '../widgets/euro_loading_indicator.dart';
 import '../services/firebase_service.dart';
 import '../services/google_auth_web_bridge.dart';
+import '../services/user_session_service.dart';
 
 /// Authentication screen for user sign-up
 /// Appears when user clicks "Reclamar Mi Dinero" button
@@ -359,14 +360,38 @@ class _AuthScreenState extends State<AuthScreen> {
 
       await FirebaseService.saveLead(leadData);
 
+      // ✅ Save user session for persistent login
+      await UserSessionService.saveUserSession(
+        uid: googleUserId,
+        email: googleUserEmail,
+        name: googleUserName,
+      );
+      print('✅ User session saved - user is now logged in');
+
       if (mounted) {
-        // No need to set _isLoading = false since we never set it to true for redirects
-        
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('¡Autenticación con Google exitosa!'),
+          SnackBar(
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('✅ ¡Documento guardado con éxito!'),
+                const SizedBox(height: 4),
+                Text(
+                  'Haz clic en "Mis Informes" para ver todos tus documentos',
+                  style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.9)),
+                ),
+              ],
+            ),
             backgroundColor: Colors.green,
-            duration: Duration(seconds: 3),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'VER INFORMES',
+              textColor: Colors.white,
+              onPressed: () {
+                // User can click this to go to reports
+              },
+            ),
           ),
         );
 
