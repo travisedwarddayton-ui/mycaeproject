@@ -6,6 +6,7 @@ import '../widgets/euro_loading_indicator.dart';
 import '../services/firebase_service.dart';
 import '../services/google_auth_web_bridge.dart';
 import '../services/user_session_service.dart';
+import 'dashboard_screen.dart';
 
 /// Authentication screen for user sign-up
 /// Appears when user clicks "Reclamar Mi Dinero" button
@@ -395,7 +396,15 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         );
 
-        Navigator.pop(context, true);
+        // Navigate directly to Dashboard
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DashboardScreen(
+              userEmail: googleUserEmail,
+            ),
+          ),
+        );
       }
     } catch (e) {
       print('❌ ====================================');
