@@ -11,6 +11,7 @@ import '../services/itv_processor_service.dart';
 import '../services/cae_calculator_helper.dart';
 import '../services/firebase_service.dart';
 import '../services/google_auth_web_bridge.dart';
+import '../services/user_session_service.dart';
 import '../widgets/euro_loading_indicator.dart';
 import 'auth_screen.dart';
 import 'dashboard_screen.dart';
@@ -1366,18 +1367,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             );
 
-            // Show success message if user completed registration
+            // Navigate to Dashboard screen after successful authentication
             if (result == true && mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: const Text('¡Gracias! Procesaremos su solicitud pronto.'),
-                  backgroundColor: Colors.green.shade600,
-                  behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              // Get user session to navigate to dashboard
+              final userSession = await UserSessionService.getUserSession();
+              if (userSession != null) {
+                // Navigate to dashboard/reports screen
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => DashboardScreen(
+                      userEmail: userSession['email']!,
+                    ),
                   ),
-                ),
-              );
+                );
+              }
             }
           },
           style: ElevatedButton.styleFrom(
