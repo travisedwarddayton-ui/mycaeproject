@@ -81,33 +81,15 @@ window.googleAuthBridge = {
   /**
    * Get redirect result after user returns from Google sign-in
    * Call this on page load to check if user just signed in
+   * 
+   * MOBILE FIX: Wait for Firebase auth state to initialize before checking
    */
   getRedirectResult: function() {
     console.log('======================== REDIRECT RESULT CHECK START ========================');
     console.log('🔍 Checking for redirect result...');
     console.log('   Current URL:', window.location.href);
-    console.log('   localStorage keys:', Object.keys(localStorage));
-    console.log('   localStorage.length:', localStorage.length);
-    
-    // CRITICAL: Check currentUser FIRST before getRedirectResult
-    console.log('\n👤 Checking firebase.auth().currentUser FIRST:');
-    const currentUser = firebase.auth().currentUser;
-    if (currentUser) {
-      console.log('✅ currentUser EXISTS!');
-      console.log('   UID:', currentUser.uid);
-      console.log('   Email:', currentUser.email);
-      console.log('   DisplayName:', currentUser.displayName);
-    } else {
-      console.log('⚠️ currentUser is NULL');
-    }
-    
-    // CRITICAL: Dump ALL localStorage values for debugging
-    console.log('\n📦 localStorage COMPLETE DUMP:');
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      const value = localStorage.getItem(key);
-      console.log(`   [${i}] ${key} = ${value ? value.substring(0, 100) : 'null'}...`);
-    }
+    console.log('   User Agent:', navigator.userAgent);
+    console.log('   Is Mobile:', /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
     
     return new Promise((resolve, reject) => {
       if (typeof firebase === 'undefined') {
@@ -116,11 +98,44 @@ window.googleAuthBridge = {
         return;
       }
       
-      console.log('\n🔍 Calling firebase.auth().getRedirectResult()...');
-      console.log('   Firebase version:', firebase.SDK_VERSION || 'unknown');
-      console.log('   Firebase app:', firebase.app().name);
+      console.log('\n⏳ MOBILE FIX: Waiting for Firebase auth state to initialize...');
+      console.log('   This prevents checking before auth state is ready');
       
-      firebase.auth().getRedirectResult()
+      // 🔧 CRITICAL MOBILE FIX: Wait for onAuthStateChanged before proceeding
+      // On mobile, auth state takes longer to initialize after redirect
+      const unsubscribe = firebase.auth().onAuthStateChanged((user) => {
+        console.log('\n🔔 Auth state changed event fired!');
+        console.log('   User from auth state:', user ? user.email : 'null');
+        
+        // Unsubscribe immediately (we only need first event)
+        unsubscribe();
+        
+        // Now check currentUser after auth state is ready
+        console.log('\n👤 Checking firebase.auth().currentUser after auth ready:');
+        const currentUser = firebase.auth().currentUser;
+        if (currentUser) {
+          console.log('✅ currentUser EXISTS!');
+          console.log('   UID:', currentUser.uid);
+          console.log('   Email:', currentUser.email);
+          console.log('   DisplayName:', currentUser.displayName);
+        } else {
+          console.log('⚠️ currentUser is NULL (even after auth state ready)');
+        }
+        
+        // Dump localStorage for debugging
+        console.log('\n📦 localStorage COMPLETE DUMP:');
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          const value = localStorage.getItem(key);
+          console.log(`   [${i}] ${key} = ${value ? value.substring(0, 100) : 'null'}...`);
+        }
+        
+        console.log('\n🔍 Now calling firebase.auth().getRedirectResult()...');
+        console.log('   Firebase version:', firebase.SDK_VERSION || 'unknown');
+        console.log('   Firebase app:', firebase.app().name);
+        
+        // Now proceed with getRedirectResult() after auth state is ready
+        firebase.auth().getRedirectResult()
         .then(result => {
           console.log('\n📋 getRedirectResult() COMPLETE RESPONSE:');
           console.log('   result:', result);
@@ -387,15 +402,16 @@ window.googleAuthBridge = {
             }
           }
         })
-        .catch(error => {
-          console.error('\n❌ ❌ ❌ REDIRECT RESULT ERROR! ❌ ❌ ❌');
-          console.error('   Error:', error);
-          console.error('   Error code:', error.code);
-          console.error('   Error message:', error.message);
-          console.error('   Error stack:', error.stack);
-          console.log('======================== REDIRECT RESULT CHECK END (ERROR) ========================\n');
-          reject(error);
-        });
+          .catch(error => {
+            console.error('\n❌ ❌ ❌ REDIRECT RESULT ERROR! ❌ ❌ ❌');
+            console.error('   Error:', error);
+            console.error('   Error code:', error.code);
+            console.error('   Error message:', error.message);
+            console.error('   Error stack:', error.stack);
+            console.log('======================== REDIRECT RESULT CHECK END (ERROR) ========================\n');
+            reject(error);
+          });
+      });
     });
   },
   
