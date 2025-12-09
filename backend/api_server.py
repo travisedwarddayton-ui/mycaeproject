@@ -6,10 +6,12 @@ Serves CAE Express TRA020 Flutter app
 
 from flask import Flask, request, jsonify, session
 import secrets
+import redis
+import json as json_lib
 from flask_cors import CORS
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pymongo import MongoClient
 from pymongo.errors import ConnectionFailure, DuplicateKeyError
 from bson import ObjectId
@@ -40,8 +42,34 @@ leads_collection = None
 IN_MEMORY_LEADS = []
 IN_MEMORY_COUNTER = 0
 
-# 🔐 SERVER-SIDE SESSION STORAGE (solves DuckDuckGo client-side auth issues)
-# Stores: session_token -> {email, name, uid, timestamp}
+# 🔐 REDIS SESSION STORAGE (GCP Memorystore - Production Scale)
+# Connects to Google Cloud Memorystore Redis for session management
+REDIS_HOST = os.getenv('REDIS_HOST', 'localhost')
+REDIS_PORT = int(os.getenv('REDIS_PORT', '6379'))
+REDIS_PASSWORD = os.getenv('REDIS_PASSWORD', None)
+REDIS_DB = int(os.getenv('REDIS_DB', '0'))
+
+# Initialize Redis connection
+redis_client = None
+try:
+    redis_client = redis.Redis(
+        host=REDIS_HOST,
+        port=REDIS_PORT,
+        password=REDIS_PASSWORD,
+        db=REDIS_DB,
+        decode_responses=True,  # Return strings instead of bytes
+        socket_connect_timeout=5,
+        socket_timeout=5
+    )
+    # Test connection
+    redis_client.ping()
+    print(f"✅ Redis connected: {REDIS_HOST}:{REDIS_PORT}")
+except Exception as e:
+    print(f"⚠️  Redis connection failed: {e}")
+    print(f"   Falling back to in-memory session storage")
+    redis_client = None
+
+# Fallback: In-memory storage if Redis unavailable
 SERVER_SESSIONS = {}
 
 def generate_session_token():
@@ -51,17 +79,44 @@ def generate_session_token():
 def create_server_session(email, name, uid):
     """Create a server-side session and return the token"""
     token = generate_session_token()
-    SERVER_SESSIONS[token] = {
+    session_data = {
         'email': email,
         'name': name,
         'uid': uid,
         'timestamp': datetime.now().isoformat()
     }
-    print(f"✅ Server session created: {email} -> token: {token[:10]}...")
+    
+    if redis_client:
+        # Store in Redis with 7 day expiration
+        try:
+            redis_client.setex(
+                f"session:{token}",
+                timedelta(days=7),
+                json_lib.dumps(session_data)
+            )
+            print(f"✅ Redis session created: {email} -> token: {token[:10]}...")
+            return token
+        except Exception as e:
+            print(f"❌ Redis session creation failed: {e}")
+            # Fall through to in-memory storage
+    
+    # Fallback: In-memory storage
+    SERVER_SESSIONS[token] = session_data
+    print(f"✅ In-memory session created: {email} -> token: {token[:10]}...")
     return token
 
 def get_server_session(token):
     """Get session data by token"""
+    if redis_client:
+        try:
+            data = redis_client.get(f"session:{token}")
+            if data:
+                return json_lib.loads(data)
+        except Exception as e:
+            print(f"❌ Redis session retrieval failed: {e}")
+            # Fall through to in-memory storage
+    
+    # Fallback: In-memory storage
     return SERVER_SESSIONS.get(token)
 
 # Try Firebase Firestore first

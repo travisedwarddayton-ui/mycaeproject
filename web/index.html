@@ -175,8 +175,37 @@
               console.log('✅ Firebase SDK loaded:', firebase.SDK_VERSION);
               console.log('✅ Firebase Auth available');
               
-              // 🔧 CRITICAL FIX: ALWAYS poll for Firebase user on mobile (don't rely on localStorage)
+              // 🚨 COMPREHENSIVE MOBILE DEBUG
               const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+              const browserInfo = {
+                userAgent: navigator.userAgent,
+                isMobile: isMobile,
+                referrer: document.referrer,
+                url: window.location.href,
+                localStorage_keys: Object.keys(localStorage),
+                sessionStorage_keys: Object.keys(sessionStorage),
+                firebase_version: firebase.SDK_VERSION,
+                firebase_currentUser_immediate: firebase.auth().currentUser
+              };
+              
+              console.log('═══════════════════════════════════════════════════════════════');
+              console.log('📱 MOBILE BROWSER DEBUG INFO:');
+              console.log(JSON.stringify(browserInfo, null, 2));
+              console.log('═══════════════════════════════════════════════════════════════');
+              
+              // 🚨 SHOW ON SCREEN for Safari/all browsers
+              if (isMobile) {
+                alert('📱 MOBILE DEBUG INFO:\n\n' +
+                      'Browser: ' + navigator.userAgent.substring(0, 50) + '...\n' +
+                      'Referrer: ' + (document.referrer || 'NONE') + '\n' +
+                      'localStorage keys: ' + Object.keys(localStorage).length + '\n' +
+                      'sessionStorage keys: ' + Object.keys(sessionStorage).length + '\n' +
+                      'Firebase currentUser NOW: ' + (firebase.auth().currentUser ? 'EXISTS' : 'NULL') + '\n\n' +
+                      'Will now poll for 15 seconds...');
+              }
+              
+              // 🔧 CRITICAL FIX: ALWAYS poll for Firebase user on mobile (don't rely on localStorage)
+              const isMobile_check = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
               
               // Check if we have pending auth data
               const hasPendingAuth = localStorage.getItem('cae_pending_auth_key') || 
