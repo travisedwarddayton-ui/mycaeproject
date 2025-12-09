@@ -429,18 +429,17 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         );
 
-        // Return success to HomeScreen so it can navigate to Dashboard
-        final returnData = {
-          'success': true,
-          'email': googleUserEmail,
-          'name': googleUserName,
-          'uid': googleUserId,
-          'google_profile': googleProfile,  // ← NEW: Include google_profile in return
-        };
-        print('\n🎯 AUTH SUCCESS - Returning to HomeScreen:');
-        print('   returnData keys: ${returnData.keys.toList()}');
-        print('   google_profile included: ${returnData['google_profile'] != null}');
-        Navigator.pop(context, returnData);
+        // ✅ NAVIGATE DIRECTLY TO DASHBOARD
+        print('\n🎯 AUTH SUCCESS - Navigating DIRECTLY to DashboardScreen:');
+        print('   Email: $googleUserEmail');
+        
+        // Navigate to Dashboard immediately after successful sign-in
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DashboardScreen(userEmail: googleUserEmail),
+          ),
+        );
       }
     } catch (e) {
       print('❌ ====================================');
