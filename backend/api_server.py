@@ -61,8 +61,9 @@ if FIREBASE_AVAILABLE:
 
 # If Firestore not available, try MongoDB
 if DB_TYPE is None:
-    MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
-    MONGODB_DB = os.getenv('MONGODB_DB', 'cae_checker')
+    # Use YOUR MongoDB connection (Firestore MongoDB API)
+    MONGODB_URI = os.getenv('MONGODB_URI', 'REDACTED_DB_URI')
+    MONGODB_DB = os.getenv('MONGODB_DB', 'cae-express-tra020')
     
     try:
         mongo_client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=5000)
@@ -71,10 +72,8 @@ if DB_TYPE is None:
         mongo_db = mongo_client[MONGODB_DB]
         leads_collection = mongo_db['leads']
         
-        # Create indexes for better query performance
-        leads_collection.create_index('email')
-        leads_collection.create_index('created_at')
-        leads_collection.create_index('status')
+        # Skip index creation for Firestore MongoDB API (permission denied)
+        # Data will work fine without indexes, just slightly slower for large datasets
         
         DB_TYPE = 'mongodb'
         print("✅ MongoDB connected successfully")
