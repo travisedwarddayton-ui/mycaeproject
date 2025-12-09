@@ -72,7 +72,38 @@
   </script>
   
   <!-- Google Auth Bridge - Pure JavaScript solution -->
-  <script src="google_auth_bridge.js"></script>
+  <script 
+    src="google_auth_bridge.js"
+    onerror="console.error('❌ CRITICAL: Failed to load google_auth_bridge.js - Network error or file not found');"
+  ></script>
+  
+  <!-- Validate Google Auth Bridge loaded (especially critical for mobile) -->
+  <script>
+    // Give the bridge script 500ms to load and execute
+    setTimeout(function() {
+      if (typeof window.googleAuthBridge === 'undefined') {
+        console.error('═══════════════════════════════════════════════════════════════');
+        console.error('❌ CRITICAL ERROR: Google Auth Bridge NOT LOADED!');
+        console.error('═══════════════════════════════════════════════════════════════');
+        console.error('The google_auth_bridge.js script failed to load or execute.');
+        console.error('');
+        console.error('Possible causes:');
+        console.error('1. Browser blocked the script (CSP, security policy)');
+        console.error('2. Network error loading google_auth_bridge.js');
+        console.error('3. JavaScript error in google_auth_bridge.js');
+        console.error('4. Mobile browser compatibility issue');
+        console.error('');
+        console.error('Current state:');
+        console.error('  - typeof window.googleAuthBridge:', typeof window.googleAuthBridge);
+        console.error('  - Location:', window.location.href);
+        console.error('  - User Agent:', navigator.userAgent);
+        console.error('═══════════════════════════════════════════════════════════════');
+      } else {
+        console.log('✅ Google Auth Bridge validation: PASSED');
+        console.log('   Bridge object exists and is ready to use');
+      }
+    }, 500);
+  </script>
   
   <!-- Global error handler to catch and log Flutter initialization errors -->
   <script>
