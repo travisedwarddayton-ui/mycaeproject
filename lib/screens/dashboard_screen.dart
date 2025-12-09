@@ -46,6 +46,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
             .map((lead) => lead as Map<String, dynamic>)
             .toList();
         
+        // 🆕 Sort by € value descending (highest potential first)
+        leads.sort((a, b) {
+          int aValue = 0;
+          int bValue = 0;
+          
+          final aCae = a['cae_results'] as Map<String, dynamic>?;
+          final bCae = b['cae_results'] as Map<String, dynamic>?;
+          
+          if (aCae != null) {
+            for (var measure in aCae.values) {
+              if (measure is Map && measure['eligible'] != false) {
+                aValue += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+              }
+            }
+          }
+          
+          if (bCae != null) {
+            for (var measure in bCae.values) {
+              if (measure is Map && measure['eligible'] != false) {
+                bValue += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+              }
+            }
+          }
+          
+          return bValue.compareTo(aValue); // Descending
+        });
+        
         setState(() {
           _userLeads = leads;
           _isLoading = false;
@@ -157,6 +184,63 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
     }
     return '';
+  }
+  
+  /// Build insight stat widget
+  Widget _buildInsightStat(String label, String value, IconData icon) {
+    return Column(
+      children: [
+        Icon(icon, size: 20, color: Colors.white70),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white70,
+            fontSize: 10,
+          ),
+        ),
+      ],
+    );
+  }
+  
+  /// Build timeline step widget
+  Widget _buildTimelineStep(String label, IconData icon, bool isActive) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: isActive 
+                ? Colors.white.withValues(alpha: 0.3)
+                : Colors.white.withValues(alpha: 0.1),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: isActive ? 1.0 : 0.7),
+            fontSize: 9,
+            fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ],
+    );
   }
   
   /// Get status badge for vehicle
@@ -343,7 +427,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       body: Column(
         children: [
-          // Fleet Value Header with gradient
+          // 🆕 ENHANCED Fleet Value Header with breakdown and timeline
           Container(
             margin: const EdgeInsets.all(16),
             padding: const EdgeInsets.all(24),
@@ -373,45 +457,57 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                const SizedBox(height: 4),
+                // 🆕 Fleet stats
+                Text(
+                  '${totals['totalVehicles']} vehículos • ${totals['eligibleVehicles']} elegibles',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                
+                // 🆕 Timeline bar
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildTimelineStep('Reclama hoy', Icons.upload_file, true),
+                      Container(
+                        width: 40,
+                        height: 2,
+                        color: Colors.white.withValues(alpha: 0.3),
+                      ),
+                      _buildTimelineStep('Firma', Icons.edit_document, false),
+                      Container(
+                        width: 40,
+                        height: 2,
+                        color: Colors.white.withValues(alpha: 0.3),
+                      ),
+                      _buildTimelineStep('Dinero\n3-6 meses', Icons.euro, false),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 12),
+                
+                // 🆕 Average per vehicle
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'TRA${totals['eligibleVehicles']}50',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.electric_bolt, size: 14, color: Colors.white),
-                          const SizedBox(width: 4),
-                          Text(
-                            '€0 vehículos',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
+                    const Icon(Icons.insights, size: 16, color: Colors.white70),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Promedio: ${formatter.format((totals['totalMin']! + totals['totalMax']!) ~/ 2 ~/ (totals['totalVehicles'] ?? 1))} por vehículo',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
@@ -597,35 +693,89 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           
-          // Bottom Claim Button
+          // 🆕 SMART Bottom Claim Button with value and timeline
           Container(
             padding: const EdgeInsets.all(16),
-            child: ElevatedButton(
-              onPressed: () {
-                // Claim action
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFFA726),
-                minimumSize: const Size(double.infinity, 56),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            child: Column(
+              children: [
+                // Fleet insights card
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF3D4F66),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildInsightStat(
+                        'Promedio/vehículo',
+                        formatter.format((totals['totalMin']! + totals['totalMax']!) ~/ 2 ~/ (totals['totalVehicles'] ?? 1)),
+                        Icons.trending_up,
+                      ),
+                      Container(width: 1, height: 40, color: Colors.white24),
+                      _buildInsightStat(
+                        'Elegibles',
+                        '${((totals['eligibleVehicles']! / totals['totalVehicles']!) * 100).toInt()}%',
+                        Icons.check_circle,
+                      ),
+                      Container(width: 1, height: 40, color: Colors.white24),
+                      _buildInsightStat(
+                        'Timeline',
+                        '3-6 meses',
+                        Icons.schedule,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.card_giftcard, color: Colors.white),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Reclamar Todo (${_userLeads.length} vehículos)',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+                
+                // Enhanced claim button
+                ElevatedButton(
+                  onPressed: () {
+                    // Claim action
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFFA726),
+                    minimumSize: const Size(double.infinity, 64),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                ],
-              ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.card_giftcard, color: Colors.white, size: 24),
+                          const SizedBox(width: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Reclamar ${formatter.format(totals['totalMin'])}-${formatter.format(totals['totalMax'])}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              Text(
+                                '${totals['eligibleVehicles']} vehículos elegibles • 3 clics',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
