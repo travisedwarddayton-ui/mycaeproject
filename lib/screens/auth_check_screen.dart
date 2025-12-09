@@ -304,6 +304,52 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         }
       }
       
+      // 🔧 MOBILE CRITICAL: Check Firebase currentUser FIRST before anything else
+      // This ensures we catch authenticated users immediately on mobile
+      if (kDebugMode) {
+        debugPrint('\n🔍 MOBILE PRIORITY CHECK: Checking Firebase currentUser first...');
+      }
+      
+      try {
+        final mobileBridge = GoogleAuthWebBridge();
+        final currentUser = await mobileBridge.getCurrentUser();
+        if (currentUser != null && currentUser['email'] != null) {
+          if (kDebugMode) {
+            debugPrint('   ✅ MOBILE: Firebase currentUser exists!');
+            debugPrint('   Email: ${currentUser['email']}');
+            debugPrint('   Name: ${currentUser['name']}');
+            debugPrint('   🚀 IMMEDIATE navigation to Dashboard...');
+          }
+          
+          // Save session immediately
+          await UserSessionService.saveUserSession(
+            uid: currentUser['uid'] ?? '',
+            email: currentUser['email'] ?? '',
+            name: currentUser['name'] ?? 'Usuario Google',
+            googleProfile: null,
+          );
+          
+          if (!mounted) return;
+          
+          // IMMEDIATE navigation - bypass all other checks
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DashboardScreen(userEmail: currentUser['email']!),
+            ),
+          );
+          return; // EXIT immediately after navigation
+        } else {
+          if (kDebugMode) {
+            debugPrint('   ℹ️ MOBILE: No Firebase currentUser found');
+          }
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('   ⚠️ Error checking Firebase currentUser: $e');
+        }
+      }
+      
       // Check localStorage for existing user session
       final isLoggedIn = await UserSessionService.isLoggedIn();
       final userSession = await UserSessionService.getUserSession();
@@ -356,15 +402,47 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           builder: (context) => const HomeScreen(),
         ),
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
       if (kDebugMode) {
-        debugPrint('⚠️ Error checking authentication: $e');
-        debugPrint('   Defaulting to HomeScreen...');
+        debugPrint('═══════════════════════════════════════════════════════════════');
+        debugPrint('❌ CRITICAL ERROR in AuthCheckScreen');
+        debugPrint('═══════════════════════════════════════════════════════════════');
+        debugPrint('Error: $e');
+        debugPrint('Stack trace: $stackTrace');
+        debugPrint('═══════════════════════════════════════════════════════════════');
       }
 
       if (!mounted) return;
 
-      // On error, default to HomeScreen
+      // 🔧 MOBILE FIX: Even on error, check if Firebase user exists
+      try {
+        final bridge = GoogleAuthWebBridge();
+        final currentUser = await bridge.getCurrentUser();
+        if (currentUser != null && currentUser['email'] != null) {
+          if (kDebugMode) {
+            debugPrint('✅ ERROR RECOVERY: Found Firebase user despite error!');
+            debugPrint('   Navigating to Dashboard: ${currentUser['email']}');
+          }
+          
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DashboardScreen(userEmail: currentUser['email']!),
+            ),
+          );
+          return;
+        }
+      } catch (recoveryError) {
+        if (kDebugMode) {
+          debugPrint('❌ Error recovery failed: $recoveryError');
+        }
+      }
+
+      // Last resort: default to HomeScreen
+      if (kDebugMode) {
+        debugPrint('   Defaulting to HomeScreen...');
+      }
+      
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
