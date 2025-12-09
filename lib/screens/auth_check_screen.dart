@@ -52,7 +52,26 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         }
         
         final bridge = GoogleAuthWebBridge();
-        final redirectResult = await bridge.checkRedirectResult();
+        
+        // 🔧 MOBILE FIX: Retry mechanism for mobile browsers
+        // Mobile browsers may need extra time for getRedirectResult() to resolve
+        Map<String, String>? redirectResult;
+        int retries = 0;
+        const maxRetries = 3;
+        
+        while (retries < maxRetries && redirectResult == null) {
+          redirectResult = await bridge.checkRedirectResult();
+          
+          if (redirectResult == null && retries < maxRetries - 1) {
+            if (kDebugMode) {
+              debugPrint('   ⏳ Redirect result null, waiting 500ms (attempt ${retries + 1}/$maxRetries)...');
+            }
+            await Future.delayed(const Duration(milliseconds: 500));
+            retries++;
+          } else {
+            break;
+          }
+        }
         
         if (redirectResult != null && redirectResult['email'] != null) {
           final userEmail = redirectResult['email']!;
@@ -245,7 +264,43 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         }
         
         if (kDebugMode) {
-          debugPrint('   No redirect result found');
+          debugPrint('   No redirect result found after $maxRetries attempts');
+          debugPrint('   Checking if user is already authenticated via Firebase...');
+        }
+        
+        // 🔧 MOBILE FIX: Check Firebase currentUser as fallback
+        // On mobile, getRedirectResult() might return null but user IS authenticated
+        try {
+          final currentUser = await bridge.getCurrentUser();
+          if (currentUser != null && currentUser['email'] != null) {
+            if (kDebugMode) {
+              debugPrint('   ✅ Found currentUser as fallback!');
+              debugPrint('   Email: ${currentUser['email']}');
+            }
+            
+            // Save user session
+            await UserSessionService.saveUserSession(
+              uid: currentUser['uid'] ?? '',
+              email: currentUser['email'] ?? '',
+              name: currentUser['name'] ?? 'Usuario Google',
+              googleProfile: null, // No profile data from currentUser
+            );
+            
+            if (!mounted) return;
+            
+            // Navigate to Dashboard
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => DashboardScreen(userEmail: currentUser['email']!),
+              ),
+            );
+            return;
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('   ⚠️ Error checking currentUser: $e');
+          }
         }
       }
       
