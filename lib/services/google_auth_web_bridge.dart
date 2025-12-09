@@ -23,24 +23,44 @@ class GoogleAuthWebBridge {
     }
     
     try {
-      // Check if bridge is available
+      // ═══════════════════════════════════════════════════════════════
+      // CRITICAL VALIDATION: Check if Google Auth Bridge is loaded
+      // ═══════════════════════════════════════════════════════════════
+      print('\n🔍 VALIDATING Google Auth Bridge availability...');
+      
+      // Step 1: Check if window.googleAuthBridge exists
       final bridgeAvailable = js.context.hasProperty('googleAuthBridge');
-      print('🔍 Google Auth Bridge available: $bridgeAvailable');
+      print('   Step 1: window.googleAuthBridge exists: $bridgeAvailable');
       
       if (!bridgeAvailable) {
-        throw Exception('Google Auth Bridge not loaded. Please check index.html');
+        print('❌ CRITICAL ERROR: Google Auth Bridge NOT loaded!');
+        print('   Possible causes:');
+        print('   1. google_auth_bridge.js not in web/ folder');
+        print('   2. Script not loaded in index.html');
+        print('   3. Script loaded but has JavaScript errors');
+        print('   4. Script loaded after Flutter tries to use it');
+        throw Exception('Google Auth Bridge not loaded. Check console for JavaScript errors.');
       }
       
-      // Get the bridge object
+      // Step 2: Get the bridge object
       final bridge = js.context['googleAuthBridge'];
+      print('   Step 2: Retrieved bridge object: ${bridge != null}');
       
-      // Check if isAvailable method returns true
+      // Step 3: Check if Firebase SDK is available
       final isAvailable = bridge.callMethod('isAvailable');
-      print('🔍 Firebase available in bridge: $isAvailable');
+      print('   Step 3: Firebase SDK available in bridge: $isAvailable');
       
       if (!isAvailable) {
-        throw Exception('Firebase not available in JavaScript');
+        print('❌ CRITICAL ERROR: Firebase SDK not available!');
+        print('   Possible causes:');
+        print('   1. Firebase scripts not loaded in index.html');
+        print('   2. Firebase loaded after google_auth_bridge.js');
+        print('   3. firebase-auth-compat.js missing');
+        throw Exception('Firebase not available. Check index.html script loading order.');
       }
+      
+      print('✅ Validation complete - Bridge and Firebase ready');
+      print('═══════════════════════════════════════════════════════════════\n');
       
       print('🔍 Calling bridge.signIn() with data backup...');
       print('   ✅ This will save data to sessionStorage');

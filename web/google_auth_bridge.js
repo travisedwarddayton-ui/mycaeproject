@@ -9,6 +9,22 @@
  *   2. Returns: Promise with user data
  */
 
+console.log('═══════════════════════════════════════════════════════════════');
+console.log('🚀 LOADING: google_auth_bridge.js');
+console.log('   Timestamp:', new Date().toISOString());
+console.log('   User Agent:', navigator.userAgent);
+console.log('   Is Mobile:', /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+console.log('═══════════════════════════════════════════════════════════════');
+
+// Check if Firebase SDK is loaded
+if (typeof firebase === 'undefined') {
+  console.error('❌ CRITICAL: Firebase SDK not loaded yet!');
+  console.error('   google_auth_bridge.js requires Firebase to be loaded first');
+  console.error('   Check index.html - Firebase scripts should load before google_auth_bridge.js');
+} else {
+  console.log('✅ Firebase SDK detected (version:', firebase.SDK_VERSION || 'unknown', ')');
+}
+
 window.googleAuthBridge = {
   /**
    * Sign in with Google using Firebase REDIRECT (more reliable than popup)
@@ -437,10 +453,27 @@ window.googleAuthBridge = {
   
   /**
    * Check if Google Auth is available
+   * Enhanced with detailed logging for debugging
    */
   isAvailable: function() {
-    return typeof firebase !== 'undefined' && 
-           typeof firebase.auth !== 'undefined';
+    const firebaseExists = typeof firebase !== 'undefined';
+    const authExists = firebaseExists && typeof firebase.auth !== 'undefined';
+    
+    if (!firebaseExists) {
+      console.error('❌ isAvailable() check FAILED: Firebase SDK not loaded');
+      console.error('   typeof firebase:', typeof firebase);
+      console.error('   Make sure Firebase scripts load before google_auth_bridge.js');
+      return false;
+    }
+    
+    if (!authExists) {
+      console.error('❌ isAvailable() check FAILED: firebase.auth not available');
+      console.error('   Firebase SDK loaded but auth module missing');
+      console.error('   Make sure firebase-auth-compat.js is loaded');
+      return false;
+    }
+    
+    return true;
   },
   
   /**
