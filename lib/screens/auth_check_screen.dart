@@ -122,6 +122,24 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
             }
           }
           
+          // ✅ CRITICAL FIX: Save user session FIRST (ensure login persists)
+          try {
+            await UserSessionService.saveUserSession(
+              uid: googleUid,
+              email: userEmail,
+              name: userName,
+              googleProfile: googleProfile,
+            );
+            
+            if (kDebugMode) {
+              debugPrint('   ✅ User session saved!');
+            }
+          } catch (sessionError) {
+            if (kDebugMode) {
+              debugPrint('   ❌ Error saving session: $sessionError');
+            }
+          }
+          
           // ✅ CRITICAL FIX: If we have vehicle data, SAVE IT NOW!
           if (vehicleData != null && caeResults != null) {
             if (kDebugMode) {
@@ -146,22 +164,16 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
               
               await FirebaseService.saveLead(leadData);
               
-              // ✅ Save user session
-              await UserSessionService.saveUserSession(
-                uid: googleUid,
-                email: userEmail,
-                name: userName,
-                googleProfile: googleProfile,
-              );
-              
               if (kDebugMode) {
                 debugPrint('   ✅ Document saved successfully!');
-                debugPrint('   ✅ User session saved!');
               }
-            } catch (e) {
+            } catch (saveError) {
               if (kDebugMode) {
-                debugPrint('   ❌ Error saving document: $e');
+                debugPrint('   ❌ Error saving document: $saveError');
+                debugPrint('   ⚠️ User session saved, document save failed');
+                debugPrint('   ℹ️ User can still access Dashboard and retry upload');
               }
+              // Don't rethrow - allow navigation to Dashboard
             }
           } else {
             if (kDebugMode) {
@@ -176,13 +188,26 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           
           if (!mounted) return;
           
-          // Navigate to Dashboard
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => DashboardScreen(userEmail: userEmail),
-            ),
-          );
+          // Navigate to Dashboard - CRITICAL: Must succeed even if save fails!
+          try {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => DashboardScreen(userEmail: userEmail),
+              ),
+            );
+          } catch (navError) {
+            if (kDebugMode) {
+              debugPrint('❌ Navigation error: $navError');
+            }
+            // Retry navigation with basic route
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(
+                builder: (context) => DashboardScreen(userEmail: userEmail),
+              ),
+              (route) => false,
+            );
+          }
           return;
         }
         
