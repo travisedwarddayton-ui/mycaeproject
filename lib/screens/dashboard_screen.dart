@@ -417,6 +417,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: const Text('Mi Flota'),
         centerTitle: true,
         actions: [
+          // 🆕 Add More Reports button
+          IconButton(
+            icon: const Icon(Icons.add_circle_outline),
+            tooltip: 'Añadir más informes',
+            onPressed: () async {
+              // Navigate to HomeScreen to upload more PDFs
+              final result = await Navigator.pushNamed(context, '/home');
+              
+              // If user uploaded a new report, refresh the dashboard
+              if (result == true) {
+                _loadUserLeads();
+              }
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.menu),
             onPressed: () {
@@ -427,6 +441,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       body: Column(
         children: [
+          // 🆕 Add More Reports Button (prominent placement)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                // Navigate to HomeScreen to upload more PDFs
+                final result = await Navigator.pushNamed(context, '/home');
+                
+                // If user uploaded a new report, refresh the dashboard
+                if (result == true) {
+                  _loadUserLeads();
+                }
+              },
+              icon: const Icon(Icons.upload_file, color: Colors.white),
+              label: const Text(
+                'Añadir Más Informes DGT',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Colors.white54, width: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          
           // 🆕 ENHANCED Fleet Value Header with breakdown and timeline
           Container(
             margin: const EdgeInsets.all(16),

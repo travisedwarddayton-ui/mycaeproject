@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'screens/auth_check_screen.dart';
+import 'screens/home_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -72,6 +73,10 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       home: const AuthCheckScreen(),
+      // 🆕 Named routes for navigation
+      routes: {
+        '/home': (context) => const HomeScreen(),
+      },
     );
   }
 }
