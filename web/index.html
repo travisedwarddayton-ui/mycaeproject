@@ -153,25 +153,60 @@
             console.log('═══════════════════════════════════════════════════════════════');
             
             return new Promise((resolve, reject) => {
-              // 🔧 DUCKDUCKGO FIX: Check if we have pending auth data (means we just redirected from Google)
+              // 🚨 CRITICAL: Verify Firebase SDK is loaded
+              if (typeof firebase === 'undefined') {
+                console.error('❌ CRITICAL: Firebase SDK not loaded!');
+                if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                  alert('❌ CRITICAL ERROR!\n\nFirebase SDK not loaded!\nCannot authenticate.\n\nDuckDuckGo may be blocking Firebase.');
+                }
+                resolve(null);
+                return;
+              }
+              
+              if (!firebase.auth) {
+                console.error('❌ CRITICAL: Firebase Auth not available!');
+                if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                  alert('❌ CRITICAL ERROR!\n\nFirebase Auth not available!\nSDK loaded but Auth missing.');
+                }
+                resolve(null);
+                return;
+              }
+              
+              console.log('✅ Firebase SDK loaded:', firebase.SDK_VERSION);
+              console.log('✅ Firebase Auth available');
+              
+              // 🔧 CRITICAL FIX: ALWAYS poll for Firebase user on mobile (don't rely on localStorage)
+              const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+              
+              // Check if we have pending auth data
               const hasPendingAuth = localStorage.getItem('cae_pending_auth_key') || 
                                      sessionStorage.getItem('oauth_state_backup');
               
               console.log('🔍 Checking for pending auth data...');
               console.log('   localStorage has pending key:', !!localStorage.getItem('cae_pending_auth_key'));
               console.log('   sessionStorage has backup:', !!sessionStorage.getItem('oauth_state_backup'));
+              console.log('   Is Mobile:', isMobile);
               
-              if (hasPendingAuth) {
-                console.log('✅ FOUND PENDING AUTH DATA - User just came from Google Sign-In!');
+              // 🚨 MOBILE CRITICAL: ALWAYS poll on mobile, even without pending auth
+              if (hasPendingAuth || isMobile) {
+                if (hasPendingAuth) {
+                  console.log('✅ FOUND PENDING AUTH DATA - User just came from Google Sign-In!');
+                } else {
+                  console.log('⚠️ NO PENDING AUTH DATA - But polling anyway on mobile');
+                }
                 
                 // 🚨 MOBILE ALERT
                 if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-                  alert('✅ DETECTED: Just returned from Google!\nWaiting for Firebase to authenticate...');
+                  if (hasPendingAuth) {
+                    alert('✅ DETECTED: Just returned from Google!\nWaiting for Firebase to authenticate...');
+                  } else {
+                    alert('🔄 MOBILE: No pending auth detected\nBUT polling Firebase anyway for 15 seconds...');
+                  }
                 }
                 
                 // Force Firebase to re-check authentication with extended wait
                 let checkAttempts = 0;
-                const maxAttempts = 20; // 20 attempts = 10 seconds
+                const maxAttempts = 30; // 30 attempts = 15 seconds (EXTENDED for mobile)
                 
                 const checkAuth = setInterval(function() {
                   checkAttempts++;
@@ -179,6 +214,7 @@
                   
                   console.log('🔄 Auth check attempt', checkAttempts, '/', maxAttempts);
                   console.log('   currentUser exists:', !!currentUser);
+                  console.log('   currentUser email:', currentUser ? currentUser.email : 'NULL');
                   
                   if (currentUser) {
                     console.log('✅ ✅ ✅ FIREBASE USER AUTHENTICATED!');
@@ -198,12 +234,23 @@
                     
                     processAuthStateWithUser(currentUser);
                   } else if (checkAttempts >= maxAttempts) {
-                    console.error('❌ TIMEOUT: Firebase did not authenticate after 10 seconds');
+                    console.error('❌ TIMEOUT: Firebase did not authenticate after 15 seconds');
+                    console.error('   Checked', maxAttempts, 'times every 500ms');
+                    console.error('   Firebase auth() state:', firebase.auth());
+                    console.error('   Firebase auth().currentUser:', firebase.auth().currentUser);
                     clearInterval(checkAuth);
                     
-                    // 🚨 MOBILE ALERT
+                    // 🚨 MOBILE ALERT - Show WHY it failed
                     if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-                      alert('❌ TIMEOUT: Firebase authentication failed!\nTrying fallback methods...');
+                      alert('❌ CRITICAL: Firebase NEVER authenticated!\n\n' +
+                            'Polled for 15 seconds (30 attempts)\n' +
+                            'firebase.auth().currentUser stayed NULL\n\n' +
+                            'Possible causes:\n' +
+                            '1. DuckDuckGo blocked Firebase\n' +
+                            '2. Firebase SDK not loaded\n' +
+                            '3. Google auth failed silently\n' +
+                            '4. Network timeout\n\n' +
+                            'Trying fallback methods...');
                     }
                     
                     // Try getRedirectResult as last resort
