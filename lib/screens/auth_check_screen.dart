@@ -26,7 +26,10 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
   @override
   void initState() {
     super.initState();
-    _checkAuthenticationStatus();
+    // Use addPostFrameCallback to ensure widget is fully built before navigation
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkAuthenticationStatus();
+    });
   }
 
   /// Check if user is already logged in and route accordingly
@@ -51,9 +54,6 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           debugPrint('   userSession: null');
         }
       }
-
-      // Wait a moment for the UI to initialize
-      await Future.delayed(const Duration(milliseconds: 500));
 
       if (!mounted) return;
 
