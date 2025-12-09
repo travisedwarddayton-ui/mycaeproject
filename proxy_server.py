@@ -12,8 +12,9 @@ import os
 import sys
 
 BACKEND_HOST = 'localhost'
-BACKEND_PORT = 5061
-LOGGER_PORT = 5063
+PDF_API_PORT = 5061      # PDF extraction with Gemini
+MONGODB_API_PORT = 5062  # Data storage to MongoDB
+LOGGER_PORT = 5063       # Frontend logging
 PROXY_PORT = 5060
 STATIC_DIR = '/home/user/flutter_app_tra020/build/web'
 
@@ -69,13 +70,16 @@ class ProxyHandler(SimpleHTTPRequestHandler):
     def proxy_request(self, method):
         """Proxy request to backend API"""
         try:
-            # Route to appropriate backend
+            # Route to appropriate backend based on endpoint
             if self.path.startswith('/api/log-frontend'):
-                # Route to logger service
+                # Frontend logging
                 backend_url = f'http://{BACKEND_HOST}:{LOGGER_PORT}/api/log'
+            elif self.path.startswith('/api/save-lead') or self.path.startswith('/api/leads'):
+                # MongoDB data storage
+                backend_url = f'http://{BACKEND_HOST}:{MONGODB_API_PORT}{self.path}'
             else:
-                # Route to PDF extraction API
-                backend_url = f'http://{BACKEND_HOST}:{BACKEND_PORT}{self.path}'
+                # PDF extraction with Gemini (default for /api/extract-pdf, etc.)
+                backend_url = f'http://{BACKEND_HOST}:{PDF_API_PORT}{self.path}'
             
             # Read request body for POST/PUT
             content_length = int(self.headers.get('Content-Length', 0))
@@ -124,11 +128,15 @@ def main():
     print('=' * 80)
     print()
     print(f'📁 Static files: {STATIC_DIR}')
-    print(f'🔗 Backend API: http://{BACKEND_HOST}:{BACKEND_PORT}')
+    print(f'🔗 PDF API: http://{BACKEND_HOST}:{PDF_API_PORT}')
+    print(f'🔗 MongoDB API: http://{BACKEND_HOST}:{MONGODB_API_PORT}')
+    print(f'🔗 Logger API: http://{BACKEND_HOST}:{LOGGER_PORT}')
     print(f'🌐 Proxy server: http://0.0.0.0:{PROXY_PORT}')
     print()
     print('📋 Routes:')
-    print(f'   /api/*     → Backend API ({BACKEND_HOST}:{BACKEND_PORT})')
+    print(f'   /api/extract-pdf  → PDF API ({BACKEND_HOST}:{PDF_API_PORT})')
+    print(f'   /api/save-lead    → MongoDB API ({BACKEND_HOST}:{MONGODB_API_PORT})')
+    print(f'   /api/log-frontend → Logger API ({BACKEND_HOST}:{LOGGER_PORT})')
     print(f'   /*         → Static files ({STATIC_DIR})')
     print()
     print('=' * 80)
