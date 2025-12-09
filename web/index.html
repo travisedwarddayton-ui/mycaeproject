@@ -184,9 +184,16 @@
                     console.log('✅ ✅ ✅ FIREBASE USER AUTHENTICATED!');
                     clearInterval(checkAuth);
                     
-                    // 🚨 MOBILE ALERT
+                    // 🚨 MOBILE ALERT - Show exact credential being used
                     if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-                      alert('✅ Firebase authenticated!\nUser: ' + currentUser.email);
+                      alert('✅ CREDENTIAL FOUND!\n\n' +
+                            'Email: ' + currentUser.email + '\n' +
+                            'UID: ' + currentUser.uid + '\n' +
+                            'Name: ' + (currentUser.displayName || 'N/A') + '\n\n' +
+                            'This email will be used to:\n' +
+                            '1. Save user session\n' +
+                            '2. Navigate to Dashboard\n' +
+                            '3. Look up your documents');
                     }
                     
                     processAuthStateWithUser(currentUser);
@@ -327,7 +334,14 @@
                     
                     // 🚨 EXTREME MOBILE DEBUG: Alert when returning to Flutter
                     if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-                      alert('✅ Returning to Flutter:\nEmail: ' + userData.email + '\nName: ' + userData.name + '\nShould go to DASHBOARD now!');
+                      alert('📤 SENDING TO FLUTTER:\n\n' +
+                            'CREDENTIAL EMAIL: ' + userData.email + '\n' +
+                            'Name: ' + userData.name + '\n' +
+                            'UID: ' + userData.uid + '\n\n' +
+                            'Flutter will:\n' +
+                            '1. Save this email to localStorage\n' +
+                            '2. Navigate to Dashboard with this email\n' +
+                            '3. Load documents WHERE email = "' + userData.email + '"');
                     }
                     
                     resolve(userData);

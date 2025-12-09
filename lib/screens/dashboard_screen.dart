@@ -34,6 +34,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _error = null;
     });
     
+    // 🚨 MOBILE DEBUG: Show what email we're looking up
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('📡 DASHBOARD: Loading documents...\nEmail: ${widget.userEmail}\nEndpoint: /api/leads/user/${Uri.encodeComponent(widget.userEmail)}'),
+          duration: const Duration(seconds: 4),
+          backgroundColor: Colors.purple,
+        ),
+      );
+    }
+    
     try {
       final response = await http.get(
         Uri.parse('/api/leads/user/${Uri.encodeComponent(widget.userEmail)}'),
@@ -45,6 +56,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final leads = (data['leads'] as List)
             .map((lead) => lead as Map<String, dynamic>)
             .toList();
+        
+        // 🚨 MOBILE DEBUG: Show how many documents found
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ API RESPONSE: ${leads.length} documents found\nFor email: ${widget.userEmail}'),
+              duration: const Duration(seconds: 3),
+              backgroundColor: leads.isEmpty ? Colors.orange : Colors.green,
+            ),
+          );
+        }
         
         // 🆕 Sort by € value descending (highest potential first)
         leads.sort((a, b) {

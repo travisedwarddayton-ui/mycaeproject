@@ -314,12 +314,20 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         final mobileBridge = GoogleAuthWebBridge();
         final currentUser = await mobileBridge.getCurrentUser();
         
-        // 🚨 EXTREME DEBUG: Show on-screen message
+        // 🚨 EXTREME DEBUG: Show on-screen message with EXACT credential
         if (mounted && currentUser != null && currentUser['email'] != null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('✅ MOBILE DEBUG: User found! ${currentUser['email']}\nNavigating to Dashboard...'),
-              duration: const Duration(seconds: 3),
+              content: Text(
+                '✅ FLUTTER RECEIVED CREDENTIAL!\n\n'
+                'Email: ${currentUser['email']}\n'
+                'Name: ${currentUser['name'] ?? 'N/A'}\n'
+                'UID: ${currentUser['uid'] ?? 'N/A'}\n\n'
+                'Will navigate to Dashboard\n'
+                'and load documents for:\n'
+                '${currentUser['email']}'
+              ),
+              duration: const Duration(seconds: 5),
               backgroundColor: Colors.green,
             ),
           );
@@ -354,11 +362,33 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           
           if (!mounted) return;
           
+          // 🚨 MOBILE DEBUG: Show what email we're passing to Dashboard
+          final emailForDashboard = currentUser['email']!;
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '🎯 DASHBOARD NAVIGATION\n\n'
+                  'Using email credential:\n'
+                  '$emailForDashboard\n\n'
+                  'Dashboard will call:\n'
+                  'GET /api/leads/user/$emailForDashboard\n\n'
+                  'To load your documents'
+                ),
+                duration: const Duration(seconds: 5),
+                backgroundColor: Colors.blue,
+              ),
+            );
+          }
+          
+          // Small delay so user can see the message
+          await Future.delayed(const Duration(milliseconds: 1500));
+          
           // IMMEDIATE navigation - bypass all other checks
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (context) => DashboardScreen(userEmail: currentUser['email']!),
+              builder: (context) => DashboardScreen(userEmail: emailForDashboard),
             ),
           );
           return; // EXIT immediately after navigation
