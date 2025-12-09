@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'vehicle_detail_screen.dart';
 
 /// Dashboard showing user's vehicle fleet with CAE values
 class DashboardScreen extends StatefulWidget {
@@ -451,12 +452,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   }
                 }
                 
-                return Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF3D4F66),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
+                return GestureDetector(
+                  onTap: () {
+                    // Navigate to vehicle detail screen
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => VehicleDetailScreen(
+                          vehicleData: vehicleData ?? {},
+                          caeResults: caeResults ?? {},
+                          matricula: matricula,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF3D4F66),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Vehicle icon section
@@ -575,6 +590,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ],
+                  ),
                   ),
                 );
               },

@@ -1,0 +1,585 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+/// Vehicle detail screen showing all CAE measures and vehicle information
+class VehicleDetailScreen extends StatelessWidget {
+  final Map<String, dynamic> vehicleData;
+  final Map<String, dynamic> caeResults;
+  final String matricula;
+
+  const VehicleDetailScreen({
+    Key? key,
+    required this.vehicleData,
+    required this.caeResults,
+    required this.matricula,
+  }) : super(key: key);
+
+  /// Get vehicle icon based on tipo
+  IconData _getVehicleIcon(String? tipo) {
+    if (tipo == null) return Icons.local_shipping;
+    
+    final tipoLower = tipo.toLowerCase();
+    
+    if (tipoLower.contains('camion') || tipoLower.contains('frigori')) {
+      return Icons.local_shipping;
+    }
+    if (tipoLower.contains('autobus') || tipoLower.contains('bus')) {
+      return Icons.directions_bus;
+    }
+    if (tipoLower.contains('furgon')) {
+      return Icons.airport_shuttle;
+    }
+    
+    return Icons.local_shipping;
+  }
+
+  /// Format date from various formats
+  String _formatDate(dynamic dateValue) {
+    if (dateValue == null) return 'N/A';
+    
+    try {
+      if (dateValue is String) {
+        // Try parsing different date formats
+        DateTime? date;
+        
+        // Format: "2023-02-09 00:00:00.000"
+        if (dateValue.contains(' ')) {
+          date = DateTime.parse(dateValue.split(' ')[0]);
+        } else if (dateValue.contains('-')) {
+          date = DateTime.parse(dateValue);
+        } else if (dateValue.contains('/')) {
+          // Format: "09/02/2023"
+          final parts = dateValue.split('/');
+          if (parts.length == 3) {
+            date = DateTime(
+              int.parse(parts[2]),
+              int.parse(parts[1]),
+              int.parse(parts[0]),
+            );
+          }
+        }
+        
+        if (date != null) {
+          return DateFormat('dd/MM/yyyy').format(date);
+        }
+      }
+    } catch (e) {
+      // Return as-is if parsing fails
+    }
+    
+    return dateValue.toString();
+  }
+
+  /// Format number with thousands separator
+  String _formatNumber(dynamic value) {
+    if (value == null) return 'N/A';
+    
+    try {
+      final number = value is num ? value : num.parse(value.toString());
+      return NumberFormat('#,###', 'es_ES').format(number);
+    } catch (e) {
+      return value.toString();
+    }
+  }
+
+  /// Format currency
+  String _formatCurrency(dynamic value) {
+    if (value == null) return 'N/A';
+    
+    try {
+      final number = value is num ? value : num.parse(value.toString());
+      return NumberFormat.currency(locale: 'es_ES', symbol: '€', decimalDigits: 0).format(number);
+    } catch (e) {
+      return value.toString();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tipo = vehicleData['tipo'] ?? vehicleData['tipo_vehiculo'] ?? 'VEHÍCULO';
+    final fechaMatriculacion = vehicleData['fecha_matriculacion'] ?? 'N/A';
+    
+    // Get owner info
+    final titular = vehicleData['titular_actual'] ?? vehicleData['titular'] ?? 'N/A';
+    final arrendatarioDesde = vehicleData['arrendatario_desde'] ?? 'N/A';
+    
+    // Get mileage info
+    final kmReales = vehicleData['km_reales_ultimos_12_meses'] ?? 
+                     vehicleData['lecturas_cuentakilometros_ordenadas_desc']?.first ?? 
+                     'N/A';
+    
+    // Get total CAE value range
+    int totalMin = 0;
+    int totalMax = 0;
+    for (var measure in caeResults.values) {
+      if (measure is Map && measure['eligible'] != false) {
+        totalMin += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
+        totalMax += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+      }
+    }
+    
+    return Scaffold(
+      backgroundColor: const Color(0xFF2C3E50),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header with vehicle image/icon
+            Stack(
+              children: [
+                // Vehicle background image area
+                Container(
+                  height: 250,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        const Color(0xFF4A5F7F).withValues(alpha: 0.3),
+                        const Color(0xFF2C3E50),
+                      ],
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      _getVehicleIcon(tipo),
+                      size: 120,
+                      color: Colors.white.withValues(alpha: 0.3),
+                    ),
+                  ),
+                ),
+                
+                // Download button (top right)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      shape: BoxShape.circle,
+                    ),
+                    child: IconButton(
+                      icon: const Icon(Icons.download, color: Colors.white),
+                      onPressed: () {
+                        // Download PDF action
+                      },
+                    ),
+                  ),
+                ),
+                
+                // Title overlay
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.7),
+                        ],
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const Text(
+                          'Titular',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          matricula,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 32,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Referónción/',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 14,
+                          ),
+                        ),
+                        Text(
+                          tipo.toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            
+            // Scrollable content
+            Expanded(
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE8E8E8),
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(24),
+                    topRight: Radius.circular(24),
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Titular
+                      const Text(
+                        'Titular',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        titular.toString().toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // Two-column info
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Arrendatario desde',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _formatDate(arrendatarioDesde),
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Fecha matriculación',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _formatDate(fechaMatriculacion),
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // Second row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Fecha matriculación',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _formatDate(fechaMatriculacion),
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Km reales últimos 12 meses',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${_formatNumber(kmReales)} km',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      
+                      // Total value estimate
+                      const Text(
+                        'Válo estimato totas total',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '${_formatCurrency(totalMin)} - ${_formatCurrency(totalMax)}',
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black,
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      
+                      // CAE Measures
+                      ...caeResults.entries.map((entry) {
+                        final measureCode = entry.key;
+                        final measure = entry.value as Map<String, dynamic>;
+                        
+                        final ficha = measure['ficha'] ?? measureCode;
+                        final eligible = measure['eligible'] ?? true;
+                        final eurMin = measure['eur_anual_min'];
+                        final eurMax = measure['eur_anual_max'];
+                        
+                        // Special styling for TRA050
+                        final isTRA050 = measureCode == 'TRA050';
+                        
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: isTRA050 
+                                ? const Color(0xFF4CAF50)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.grey.shade300,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      ficha,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: isTRA050 ? Colors.white : Colors.black,
+                                      ),
+                                    ),
+                                    if (eurMin != null && eurMax != null) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${_formatCurrency(eurMin)} - ${_formatCurrency(eurMax)}',
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: isTRA050 ? Colors.white : Colors.black,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (eligible)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isTRA050 
+                                        ? Colors.white
+                                        : const Color(0xFF4CAF50),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: isTRA050 
+                                            ? const Color(0xFF4CAF50)
+                                            : Colors.white,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        isTRA050 
+                                            ? '${_formatCurrency(eurMin)} - ${_formatCurrency(eurMax)}'
+                                            : 'No elegible',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: isTRA050 
+                                              ? const Color(0xFF4CAF50)
+                                              : Colors.white,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.shade300,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    'No elegible',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black54,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                      
+                      // Additional info if available
+                      if (caeResults.isNotEmpty && caeResults.containsKey('TRA050')) ...[
+                        const SizedBox(height: 16),
+                        // Show TRA050 measure standard km
+                        Builder(
+                          builder: (context) {
+                            final tra050 = caeResults['TRA050'] as Map<String, dynamic>;
+                            if (tra050['standard_km_year'] != null) {
+                              return Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: Colors.grey.shade300,
+                                    width: 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Km estándar oficial MITECO',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.black87,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${_formatNumber(tra050['standard_km_year'])} km/año',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                            return const SizedBox.shrink();
+                          },
+                        ),
+                      ],
+                      
+                      const SizedBox(height: 80), // Space for button
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      
+      // Floating action button
+      floatingActionButton: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        child: FloatingActionButton.extended(
+          onPressed: () {
+            // Claim vehicle action
+          },
+          backgroundColor: const Color(0xFF4CAF50),
+          elevation: 4,
+          icon: const Icon(Icons.card_giftcard, color: Colors.white),
+          label: const Text(
+            'Reclamar Este Vehículo',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+    );
+  }
+}
