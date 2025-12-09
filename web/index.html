@@ -71,11 +71,164 @@
     }
   </script>
   
+  <!-- DIAGNOSTIC: Log URL resolution for debugging mobile issues -->
+  <script>
+    console.log('═══════════════════════════════════════════════════════════════');
+    console.log('📍 PAGE LOAD DIAGNOSTIC');
+    console.log('═══════════════════════════════════════════════════════════════');
+    console.log('Current URL:', window.location.href);
+    console.log('Base URL:', window.location.origin);
+    console.log('Path:', window.location.pathname);
+    console.log('Expected script URL:', window.location.origin + '/google_auth_bridge.js');
+    console.log('User Agent:', navigator.userAgent);
+    console.log('Is Mobile:', /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+    console.log('═══════════════════════════════════════════════════════════════');
+  </script>
+  
   <!-- Google Auth Bridge - Pure JavaScript solution -->
+  <!-- MOBILE FIX: Use absolute path to ensure mobile browsers can find the file -->
   <script 
-    src="google_auth_bridge.js"
-    onerror="console.error('❌ CRITICAL: Failed to load google_auth_bridge.js - Network error or file not found');"
+    src="/google_auth_bridge.js"
+    onerror="console.error('❌ CRITICAL: Failed to load /google_auth_bridge.js from:', window.location.origin + '/google_auth_bridge.js'); console.error('⚠️  POSSIBLE CAUSE: DuckDuckGo or privacy browser blocking external scripts');"
   ></script>
+  
+  <!-- INLINE FALLBACK for privacy browsers (DuckDuckGo, Brave, etc.) -->
+  <script>
+    // Only create fallback if external script was blocked
+    setTimeout(function() {
+      if (typeof window.googleAuthBridge === 'undefined') {
+        console.warn('⚠️  Creating inline fallback for Google Auth Bridge...');
+        console.warn('   External script was blocked (likely by privacy browser)');
+        
+        window.googleAuthBridge = {
+          signIn: function(stateData) {
+            console.log('🌐 Inline Fallback: Starting Google Sign-In...');
+            
+            if (!firebase || !firebase.auth) {
+              console.error('❌ Firebase not loaded!');
+              return Promise.reject(new Error('Firebase SDK not loaded'));
+            }
+            
+            // Save state to localStorage (more reliable on mobile)
+            if (stateData) {
+              const timestamp = Date.now();
+              const uniqueKey = 'cae_pending_auth_' + timestamp;
+              
+              try {
+                localStorage.setItem(uniqueKey, stateData);
+                localStorage.setItem('cae_pending_auth_key', uniqueKey);
+                localStorage.setItem('cae_pending_auth_timestamp', timestamp.toString());
+                sessionStorage.setItem('oauth_state_backup', stateData);
+                console.log('✅ State saved to localStorage and sessionStorage');
+              } catch (e) {
+                console.error('❌ Failed to save state:', e);
+              }
+            }
+            
+            // Start Google Sign-In redirect
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.addScope('profile');
+            provider.addScope('email');
+            
+            console.log('🚀 Redirecting to Google Sign-In...');
+            return firebase.auth().signInWithRedirect(provider);
+          },
+          
+          checkRedirectResult: function() {
+            console.log('🔍 Inline Fallback: Checking redirect result...');
+            
+            return new Promise((resolve, reject) => {
+              // Wait for Firebase auth state
+              const timeout = setTimeout(() => {
+                console.warn('⏰ Auth state timeout (5s)');
+                processAuthState();
+              }, 5000);
+              
+              let authStateResolved = false;
+              firebase.auth().onAuthStateChanged(function(user) {
+                if (authStateResolved) return;
+                authStateResolved = true;
+                clearTimeout(timeout);
+                processAuthState();
+              });
+              
+              function processAuthState() {
+                const currentUser = firebase.auth().currentUser;
+                
+                if (currentUser) {
+                  console.log('✅ Found currentUser:', currentUser.uid);
+                  
+                  // Try to retrieve state from storage
+                  let oauthState = sessionStorage.getItem('oauth_state_backup') || '';
+                  
+                  if (!oauthState) {
+                    const pendingKey = localStorage.getItem('cae_pending_auth_key');
+                    if (pendingKey) {
+                      oauthState = localStorage.getItem(pendingKey) || '';
+                      console.log('✅ Retrieved state from localStorage');
+                      
+                      // Cleanup
+                      localStorage.removeItem(pendingKey);
+                      localStorage.removeItem('cae_pending_auth_key');
+                      localStorage.removeItem('cae_pending_auth_timestamp');
+                    }
+                  }
+                  
+                  resolve({
+                    uid: currentUser.uid,
+                    email: currentUser.email,
+                    displayName: currentUser.displayName,
+                    photoUrl: currentUser.photoURL,
+                    state: oauthState
+                  });
+                } else {
+                  console.log('ℹ️  No currentUser found');
+                  resolve(null);
+                }
+              }
+            });
+          },
+          
+          isAvailable: function() {
+            return !!(firebase && firebase.auth);
+          },
+          
+          getCurrentUser: function() {
+            const user = firebase.auth().currentUser;
+            if (user) {
+              return {
+                uid: user.uid,
+                email: user.email,
+                displayName: user.displayName,
+                photoUrl: user.photoURL
+              };
+            }
+            return null;
+          },
+          
+          cleanupOldPendingAuth: function() {
+            // Cleanup old localStorage entries
+            const currentTime = Date.now();
+            const maxAge = 5 * 60 * 1000; // 5 minutes
+            
+            for (let i = 0; i < localStorage.length; i++) {
+              const key = localStorage.key(i);
+              if (key && key.startsWith('cae_pending_auth_')) {
+                const timestamp = parseInt(key.split('_').pop());
+                if (currentTime - timestamp > maxAge) {
+                  localStorage.removeItem(key);
+                  console.log('🧹 Cleaned up old pending auth:', key);
+                }
+              }
+            }
+          }
+        };
+        
+        console.log('✅ Inline fallback Google Auth Bridge created');
+        window.googleAuthBridge.cleanupOldPendingAuth();
+      }
+    }, 600); // Run after the 500ms validation check
+  </script>
   
   <!-- Validate Google Auth Bridge loaded (especially critical for mobile) -->
   <script>
@@ -89,18 +242,25 @@
         console.error('');
         console.error('Possible causes:');
         console.error('1. Browser blocked the script (CSP, security policy)');
-        console.error('2. Network error loading google_auth_bridge.js');
+        console.error('2. Network error - file not found at:', window.location.origin + '/google_auth_bridge.js');
         console.error('3. JavaScript error in google_auth_bridge.js');
         console.error('4. Mobile browser compatibility issue');
+        console.error('5. DuckDuckGo browser blocking third-party scripts');
         console.error('');
         console.error('Current state:');
         console.error('  - typeof window.googleAuthBridge:', typeof window.googleAuthBridge);
         console.error('  - Location:', window.location.href);
         console.error('  - User Agent:', navigator.userAgent);
+        console.error('');
+        console.error('DEBUG: Try manually loading in console:');
+        console.error('  fetch("' + window.location.origin + '/google_auth_bridge.js")');
+        console.error('    .then(r => r.text())');
+        console.error('    .then(code => eval(code))');
         console.error('═══════════════════════════════════════════════════════════════');
       } else {
         console.log('✅ Google Auth Bridge validation: PASSED');
         console.log('   Bridge object exists and is ready to use');
+        console.log('   Loaded from:', window.location.origin + '/google_auth_bridge.js');
       }
     }, 500);
   </script>
