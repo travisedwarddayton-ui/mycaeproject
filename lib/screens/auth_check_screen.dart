@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import '../services/user_session_service.dart';
+import '../services/google_auth_web_bridge.dart';
 import 'home_screen.dart';
 import 'dashboard_screen.dart';
 
@@ -41,6 +42,41 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
     }
 
     try {
+      // CRITICAL: Check for Google redirect result FIRST (from redirect-based auth)
+      if (kIsWeb) {
+        if (kDebugMode) {
+          debugPrint('🌐 Web platform: Checking for Google redirect result...');
+        }
+        
+        final bridge = GoogleAuthWebBridge();
+        final redirectResult = await bridge.checkRedirectResult();
+        
+        if (redirectResult != null && redirectResult['email'] != null) {
+          final userEmail = redirectResult['email']!;
+          
+          if (kDebugMode) {
+            debugPrint('✅ Found redirect result!');
+            debugPrint('   Email: $userEmail');
+            debugPrint('   🚀 Navigating to DashboardScreen after redirect...');
+          }
+          
+          if (!mounted) return;
+          
+          // Navigate directly to Dashboard after successful redirect
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DashboardScreen(userEmail: userEmail),
+            ),
+          );
+          return;
+        }
+        
+        if (kDebugMode) {
+          debugPrint('   No redirect result found');
+        }
+      }
+      
       // Check localStorage for existing user session
       final isLoggedIn = await UserSessionService.isLoggedIn();
       final userSession = await UserSessionService.getUserSession();
