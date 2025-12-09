@@ -121,6 +121,35 @@ def recent_leads():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/leads/user/<email>', methods=['GET'])
+def get_user_leads(email):
+    """Get all leads for a specific user by email"""
+    try:
+        print(f'\n🔍 Fetching leads for user: {email}')
+        
+        # Query leads by email
+        user_leads = list(leads_collection.find({'email': email}).sort('_id', -1))
+        
+        print(f'✅ Found {len(user_leads)} leads for {email}')
+        
+        # Convert ObjectId to string
+        for lead in user_leads:
+            lead['_id'] = str(lead['_id'])
+        
+        return jsonify({
+            'success': True,
+            'email': email,
+            'count': len(user_leads),
+            'leads': user_leads,
+            'database': 'mongodb'
+        })
+    except Exception as e:
+        print(f'❌ Error fetching user leads: {e}')
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5062))
     print(f"🚀 Starting MongoDB Backend API on port {port}...")

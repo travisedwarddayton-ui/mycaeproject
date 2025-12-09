@@ -13,7 +13,8 @@ import sys
 import mimetypes
 
 BACKEND_HOST = 'localhost'
-BACKEND_PORT = 5061
+BACKEND_PORT = 5061  # PDF extraction and health check
+MONGODB_BACKEND_PORT = 5062  # MongoDB leads database
 PROXY_PORT = 5060
 STATIC_DIR = '/home/user/flutter_app_tra020/build/web'
 
@@ -156,19 +157,24 @@ class ProxyHandler(BaseHTTPRequestHandler):
     def proxy_request(self, method):
         """Proxy request to backend API"""
         try:
-            # Forward path as-is to backend (backend expects /api/... paths)
-            # Frontend calls: /api/health → Backend receives: /api/health
-            # Frontend calls: /api/extract-pdf → Backend receives: /api/extract-pdf
-            # Frontend calls: /api/leads/user/email → Backend receives: /api/leads/user/email
+            # Route to appropriate backend based on endpoint
             backend_path = self.path
+            
+            # Determine which backend to use
+            if backend_path.startswith('/api/leads') or backend_path.startswith('/api/save-lead'):
+                # MongoDB backend for lead storage (port 5062)
+                backend_port = MONGODB_BACKEND_PORT
+            else:
+                # PDF extraction backend (port 5061)
+                backend_port = BACKEND_PORT
             
             # SPECIAL CASE: Health endpoint is at /health (no /api prefix)
             if backend_path.startswith('/api/health'):
                 backend_path = backend_path.replace('/api/health', '/health', 1)
             
             # Build backend URL
-            backend_url = f'http://{BACKEND_HOST}:{BACKEND_PORT}{backend_path}'
-            print(f'   → Backend URL: {backend_url}')
+            backend_url = f'http://{BACKEND_HOST}:{backend_port}{backend_path}'
+            print(f'   → Backend URL: {backend_url} (port {backend_port})')
             
             # Read request body for POST/PUT
             content_length = int(self.headers.get('Content-Length', 0))
