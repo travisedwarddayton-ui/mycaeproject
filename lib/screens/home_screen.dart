@@ -1368,7 +1368,75 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               await RemoteLogger.info('   ⚠️  No CAE measures available - will save vehicle data only');
             }
             
-            await RemoteLogger.info('\n🔵 STEP 7: Opening AuthScreen...');    
+            // ✅ SMART FLOW: Check if user is already logged in
+            await RemoteLogger.info('\n🔍 STEP 6.5: Checking if user already logged in...');
+            final userSession = await UserSessionService.getUserSession();
+            final isLoggedIn = await UserSessionService.isLoggedIn();
+            
+            await RemoteLogger.info('   isLoggedIn: $isLoggedIn');
+            if (userSession != null) {
+              await RemoteLogger.info('   User email: ${userSession['email']}');
+              await RemoteLogger.info('   Has google_profile: ${userSession['google_profile'] != null}');
+            }
+            
+            // If user is already logged in with google_profile, save directly without showing AuthScreen
+            if (isLoggedIn && userSession != null && userSession['google_profile'] != null) {
+              await RemoteLogger.info('\n✅ User already logged in - saving document automatically...');
+              
+              final vehicleData = _currentRecord != null
+                  ? {
+                      'matricula': _currentRecord!.matricula,
+                      'tipo': _currentRecord!.tipoVehiculo,
+                      'fecha_matriculacion': _currentRecord!.fechaMatriculacion?.toString(),
+                    }
+                  : null;
+              
+              // Prepare lead data with cached google_profile
+              final leadData = <String, dynamic>{
+                'name': userSession['name'],
+                'email': userSession['email'],
+                'phone': '',
+                'company': '',
+                'auth_method': 'google',
+                'google_uid': userSession['uid'],
+                'google_profile': userSession['google_profile'],  // ← Cached profile from session
+                'vehicle_data': vehicleData ?? {},
+                'cae_results': caeResults ?? {},
+                'created_at': DateTime.now().toUtc().toIso8601String(),
+                'gdpr_consent': true,
+                'gdpr_consent_date': DateTime.now().toUtc().toIso8601String(),
+              };
+              
+              await RemoteLogger.info('   Saving lead with cached google_profile...');
+              await FirebaseService.saveLead(leadData);
+              await RemoteLogger.info('   ✅ Document saved successfully!');
+              
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('✅ ¡Documento guardado con éxito!'),
+                    backgroundColor: Colors.green,
+                    duration: Duration(seconds: 3),
+                  ),
+                );
+                
+                // Navigate directly to Dashboard
+                await RemoteLogger.info('   🚀 Navigating to Dashboard...');
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => DashboardScreen(
+                      userEmail: userSession['email'] as String,
+                    ),
+                  ),
+                );
+              }
+              
+              return; // Skip AuthScreen - already handled
+            }
+            
+            // User not logged in or missing google_profile - show AuthScreen
+            await RemoteLogger.info('\n🔵 STEP 7: Opening AuthScreen (user not logged in)...');    
             final result = await Navigator.push(
               context,
               MaterialPageRoute(

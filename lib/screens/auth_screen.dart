@@ -318,6 +318,22 @@ class _AuthScreenState extends State<AuthScreen> {
       final googleUserName = userData['name'] ?? 'Usuario Google';
       final googleUserEmail = userData['email'] ?? '';
       final googleUserId = userData['uid'] ?? '';
+      
+      // ✅ CRITICAL FIX: Extract google_profile if available from JavaScript bridge
+      final googleProfile = userData['google_profile'] as Map<String, dynamic>?;
+      
+      print('\n🔍 Google Profile Data Check:');
+      print('   google_profile available: ${googleProfile != null}');
+      if (googleProfile != null) {
+        final populatedFields = googleProfile.entries.where((e) => e.value != null).length;
+        print('   google_profile populated fields: $populatedFields/${googleProfile.length}');
+        print('   Sample fields:');
+        print('     - sub: ${googleProfile['sub']}');
+        print('     - given_name: ${googleProfile['given_name']}');
+        print('     - family_name: ${googleProfile['family_name']}');
+        print('     - email_verified: ${googleProfile['email_verified']}');
+        print('     - locale: ${googleProfile['locale']}');
+      }
 
       // Save lead data to Firebase Firestore
       final leadData = <String, dynamic>{
@@ -328,6 +344,9 @@ class _AuthScreenState extends State<AuthScreen> {
         'company': '',
         'auth_method': 'google',
         'google_uid': googleUserId, // Store Google UID for tracking
+        
+        // ✅ CRITICAL FIX: Include complete google_profile from OpenID Connect token
+        'google_profile': googleProfile ?? <String, dynamic>{},
         
         // Vehicle Data - ensure simple Map<String, dynamic>
         'vehicle_data': widget.vehicleData != null 
@@ -361,13 +380,14 @@ class _AuthScreenState extends State<AuthScreen> {
 
       await FirebaseService.saveLead(leadData);
 
-      // ✅ Save user session for persistent login
+      // ✅ Save user session for persistent login (with google_profile)
       await UserSessionService.saveUserSession(
         uid: googleUserId,
         email: googleUserEmail,
         name: googleUserName,
+        googleProfile: googleProfile,  // ← NEW: Persist google_profile in session
       );
-      print('✅ User session saved - user is now logged in');
+      print('✅ User session saved - user is now logged in (with google_profile)');
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -402,9 +422,11 @@ class _AuthScreenState extends State<AuthScreen> {
           'email': googleUserEmail,
           'name': googleUserName,
           'uid': googleUserId,
+          'google_profile': googleProfile,  // ← NEW: Include google_profile in return
         };
         print('\n🎯 AUTH SUCCESS - Returning to HomeScreen:');
-        print('   returnData: $returnData');
+        print('   returnData keys: ${returnData.keys.toList()}');
+        print('   google_profile included: ${returnData['google_profile'] != null}');
         Navigator.pop(context, returnData);
       }
     } catch (e) {

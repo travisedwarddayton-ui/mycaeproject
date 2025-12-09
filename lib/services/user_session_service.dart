@@ -7,10 +7,12 @@ class UserSessionService {
   static const String _keyIsLoggedIn = 'is_logged_in';
 
   /// Save user session after successful login
+  /// ✅ CRITICAL FIX: Now includes google_profile for complete user data persistence
   static Future<void> saveUserSession({
     required String uid,
     required String email,
     required String name,
+    Map<String, dynamic>? googleProfile,  // ← NEW: Optional google_profile parameter
   }) async {
     final prefs = await SharedPreferences.getInstance();
     
@@ -19,16 +21,24 @@ class UserSessionService {
       'email': email,
       'name': name,
       'login_time': DateTime.now().toIso8601String(),
+      'google_profile': googleProfile,  // ← NEW: Store complete profile
     };
     
     await prefs.setString(_keyUserData, jsonEncode(userData));
     await prefs.setBool(_keyIsLoggedIn, true);
     
     print('✅ User session saved: $email');
+    if (googleProfile != null) {
+      final populatedFields = googleProfile.entries.where((e) => e.value != null).length;
+      print('   google_profile stored with $populatedFields populated fields');
+    } else {
+      print('   ⚠️ google_profile not available');
+    }
   }
 
   /// Get current user session
-  static Future<Map<String, String>?> getUserSession() async {
+  /// ✅ CRITICAL FIX: Now returns complete session data including google_profile
+  static Future<Map<String, dynamic>?> getUserSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final isLoggedIn = prefs.getBool(_keyIsLoggedIn) ?? false;
@@ -43,10 +53,14 @@ class UserSessionService {
       }
       
       final userData = jsonDecode(userDataString) as Map<String, dynamic>;
+      
+      // ✅ Return complete session data including google_profile
       return {
         'uid': userData['uid'] as String,
         'email': userData['email'] as String,
         'name': userData['name'] as String,
+        'google_profile': userData['google_profile'] as Map<String, dynamic>?,  // ← NEW
+        'login_time': userData['login_time'] as String?,
       };
     } catch (e) {
       print('❌ Error getting user session: $e');

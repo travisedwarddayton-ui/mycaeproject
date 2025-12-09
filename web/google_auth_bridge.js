@@ -146,17 +146,93 @@ window.googleAuthBridge = {
               console.error('❌ Failed to retrieve sessionStorage:', e);
             }
             
-            const userData = {
-              uid: user.uid,
-              email: user.email || '',
-              name: user.displayName || 'Usuario Google',
-              photoUrl: user.photoURL || '',
-              state: oauthState  // Include OAuth state in response
-            };
-            
-            console.log('\n✅ Returning user data to Flutter:', JSON.stringify({...userData, state: userData.state ? '(state data present)' : null}, null, 2));
-            console.log('======================== REDIRECT RESULT CHECK END (SUCCESS) ========================\n');
-            resolve(userData);
+            // ✅ CRITICAL FIX: Extract OpenID Connect ID Token with full profile claims
+            console.log('\n🔑 Extracting ID Token with OpenID Connect claims...');
+            user.getIdTokenResult()
+              .then(idTokenResult => {
+                console.log('✅ ID Token extracted successfully!');
+                console.log('   Claims available:', Object.keys(idTokenResult.claims));
+                
+                // Extract OpenID Connect standard claims from token
+                const claims = idTokenResult.claims;
+                const google_profile = {
+                  // OpenID Connect Standard Claims
+                  sub: claims.sub || null,
+                  email: claims.email || user.email || null,
+                  email_verified: claims.email_verified || user.emailVerified || null,
+                  name: claims.name || user.displayName || null,
+                  given_name: claims.given_name || null,
+                  family_name: claims.family_name || null,
+                  picture: claims.picture || user.photoURL || null,
+                  locale: claims.locale || null,
+                  
+                  // Firebase Auth Metadata
+                  auth_time: claims.auth_time || null,
+                  iss: claims.iss || null,
+                  aud: claims.aud || null,
+                  iat: claims.iat || null,
+                  exp: claims.exp || null,
+                  
+                  // Additional Profile Fields (if available)
+                  phone_number: user.phoneNumber || claims.phone_number || null,
+                  phone_number_verified: claims.phone_number_verified || null,
+                  
+                  // Firebase-specific timestamps
+                  creation_time: user.metadata?.creationTime || null,
+                  last_sign_in_time: user.metadata?.lastSignInTime || null,
+                  
+                  // Optional profile fields
+                  profile: claims.profile || null,
+                  preferred_username: claims.preferred_username || null,
+                  nickname: claims.nickname || null,
+                  middle_name: claims.middle_name || null,
+                  birthdate: claims.birthdate || null,
+                  gender: claims.gender || null,
+                  zoneinfo: claims.zoneinfo || null,
+                  address: claims.address || null,
+                  website: claims.website || null,
+                  hd: claims.hd || null  // Google Workspace domain
+                };
+                
+                console.log('✅ Google Profile extracted:');
+                console.log('   sub:', google_profile.sub);
+                console.log('   given_name:', google_profile.given_name);
+                console.log('   family_name:', google_profile.family_name);
+                console.log('   email_verified:', google_profile.email_verified);
+                console.log('   locale:', google_profile.locale);
+                console.log('   auth_time:', google_profile.auth_time);
+                
+                const userData = {
+                  uid: user.uid,
+                  email: user.email || '',
+                  name: user.displayName || 'Usuario Google',
+                  photoUrl: user.photoURL || '',
+                  state: oauthState,
+                  google_profile: google_profile  // ← NEW: Complete profile data
+                };
+                
+                console.log('\n✅ Returning COMPLETE user data to Flutter (with google_profile)');
+                console.log('   google_profile fields populated:', Object.keys(google_profile).filter(k => google_profile[k] !== null).length);
+                console.log('======================== REDIRECT RESULT CHECK END (SUCCESS) ========================\n');
+                resolve(userData);
+              })
+              .catch(tokenError => {
+                console.error('❌ Failed to get ID token:', tokenError);
+                console.warn('⚠️ Falling back to basic user data without google_profile');
+                
+                // Fallback to basic userData without google_profile
+                const userData = {
+                  uid: user.uid,
+                  email: user.email || '',
+                  name: user.displayName || 'Usuario Google',
+                  photoUrl: user.photoURL || '',
+                  state: oauthState
+                };
+                
+                console.log('\n⚠️ Returning basic user data (google_profile extraction failed)');
+                console.log('======================== REDIRECT RESULT CHECK END (PARTIAL SUCCESS) ========================\n');
+                resolve(userData);
+              });
           } else {
             console.log('\nℹ️ No redirect result (result.user is null)');
             console.log('   Redirect data may have expired or been cleared');
@@ -186,17 +262,73 @@ window.googleAuthBridge = {
                 console.warn('⚠️ Failed to retrieve state in fallback:', e);
               }
               
-              const userData = {
-                uid: currentUser.uid,
-                email: currentUser.email || '',
-                name: currentUser.displayName || 'Usuario Google',
-                photoUrl: currentUser.photoURL || '',
-                state: oauthState
-              };
-              
-              console.log('\n✅ Returning currentUser data to Flutter:', JSON.stringify({...userData, state: userData.state ? '(state data present)' : null}, null, 2));
-              console.log('======================== REDIRECT RESULT CHECK END (FALLBACK SUCCESS) ========================\n');
-              resolve(userData);
+              // ✅ CRITICAL FIX: Extract ID Token for fallback case too
+              console.log('\n🔑 FALLBACK: Extracting ID Token with OpenID Connect claims...');
+              currentUser.getIdTokenResult()
+                .then(idTokenResult => {
+                  console.log('✅ FALLBACK: ID Token extracted successfully!');
+                  
+                  const claims = idTokenResult.claims;
+                  const google_profile = {
+                    sub: claims.sub || null,
+                    email: claims.email || currentUser.email || null,
+                    email_verified: claims.email_verified || currentUser.emailVerified || null,
+                    name: claims.name || currentUser.displayName || null,
+                    given_name: claims.given_name || null,
+                    family_name: claims.family_name || null,
+                    picture: claims.picture || currentUser.photoURL || null,
+                    locale: claims.locale || null,
+                    auth_time: claims.auth_time || null,
+                    iss: claims.iss || null,
+                    aud: claims.aud || null,
+                    iat: claims.iat || null,
+                    exp: claims.exp || null,
+                    phone_number: currentUser.phoneNumber || claims.phone_number || null,
+                    phone_number_verified: claims.phone_number_verified || null,
+                    creation_time: currentUser.metadata?.creationTime || null,
+                    last_sign_in_time: currentUser.metadata?.lastSignInTime || null,
+                    profile: claims.profile || null,
+                    preferred_username: claims.preferred_username || null,
+                    nickname: claims.nickname || null,
+                    middle_name: claims.middle_name || null,
+                    birthdate: claims.birthdate || null,
+                    gender: claims.gender || null,
+                    zoneinfo: claims.zoneinfo || null,
+                    address: claims.address || null,
+                    website: claims.website || null,
+                    hd: claims.hd || null
+                  };
+                  
+                  console.log('✅ FALLBACK: Google Profile extracted');
+                  
+                  const userData = {
+                    uid: currentUser.uid,
+                    email: currentUser.email || '',
+                    name: currentUser.displayName || 'Usuario Google',
+                    photoUrl: currentUser.photoURL || '',
+                    state: oauthState,
+                    google_profile: google_profile
+                  };
+                  
+                  console.log('\n✅ FALLBACK: Returning COMPLETE currentUser data (with google_profile)');
+                  console.log('======================== REDIRECT RESULT CHECK END (FALLBACK SUCCESS) ========================\n');
+                  resolve(userData);
+                })
+                .catch(tokenError => {
+                  console.error('❌ FALLBACK: Failed to get ID token:', tokenError);
+                  
+                  const userData = {
+                    uid: currentUser.uid,
+                    email: currentUser.email || '',
+                    name: currentUser.displayName || 'Usuario Google',
+                    photoUrl: currentUser.photoURL || '',
+                    state: oauthState
+                  };
+                  
+                  console.log('\n⚠️ FALLBACK: Returning basic currentUser data (no google_profile)');
+                  console.log('======================== REDIRECT RESULT CHECK END (FALLBACK PARTIAL) ========================\n');
+                  resolve(userData);
+                });
             } else {
               console.log('\n⚠️ currentUser is ALSO null - user truly not signed in');
               console.log('======================== REDIRECT RESULT CHECK END (NO USER) ========================\n');
