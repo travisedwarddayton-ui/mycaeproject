@@ -156,13 +156,15 @@ class ProxyHandler(BaseHTTPRequestHandler):
     def proxy_request(self, method):
         """Proxy request to backend API"""
         try:
-            # Strip /api prefix and forward to backend
-            # Frontend calls: /api/health → Backend receives: /health
+            # Forward path as-is to backend (backend expects /api/... paths)
+            # Frontend calls: /api/health → Backend receives: /api/health
             # Frontend calls: /api/extract-pdf → Backend receives: /api/extract-pdf
+            # Frontend calls: /api/leads/user/email → Backend receives: /api/leads/user/email
             backend_path = self.path
-            if backend_path.startswith('/api/health') or backend_path.startswith('/api/leads'):
-                # Health and leads endpoints don't have /api prefix on backend
-                backend_path = backend_path.replace('/api', '', 1)
+            
+            # SPECIAL CASE: Health endpoint is at /health (no /api prefix)
+            if backend_path.startswith('/api/health'):
+                backend_path = backend_path.replace('/api/health', '/health', 1)
             
             # Build backend URL
             backend_url = f'http://{BACKEND_HOST}:{BACKEND_PORT}{backend_path}'
