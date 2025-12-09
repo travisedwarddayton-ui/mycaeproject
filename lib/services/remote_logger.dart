@@ -1,26 +1,10 @@
-import 'package:http/http.dart' as http;
-import 'dart:convert';
+import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
+/// Simple console logger - no remote POST requests
 class RemoteLogger {
-  static const String _logUrl = '/api/log-frontend';
-  
   static Future<void> log(String message, {String level = 'INFO'}) async {
-    try {
-      // Also print to console
-      print(message);
-      
-      // Send to backend
-      await http.post(
-        Uri.parse(_logUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'message': message,
-          'level': level,
-        }),
-      ).timeout(const Duration(seconds: 1));
-    } catch (e) {
-      // Silently fail - don't block app
-      print('Remote logging failed: $e');
+    if (kDebugMode) {
+      debugPrint('[$level] $message');
     }
   }
   
