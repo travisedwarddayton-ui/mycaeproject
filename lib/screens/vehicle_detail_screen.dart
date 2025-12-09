@@ -389,6 +389,322 @@ class VehicleDetailScreen extends StatelessWidget {
                           color: Colors.black,
                         ),
                       ),
+                      const SizedBox(height: 16),
+                      
+                      // 🆕 BREAKDOWN OF € SOURCES
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.shade50,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.blue.shade200),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.info_outline, size: 20, color: Colors.blue.shade700),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Desglose de Fuentes €',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.blue.shade900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            ...caeResults.entries.map((entry) {
+                              final code = entry.key;
+                              final measure = entry.value as Map<String, dynamic>;
+                              final ficha = measure['ficha'] ?? code;
+                              final eurMin = measure['eur_anual_min'];
+                              final eurMax = measure['eur_anual_max'];
+                              
+                              if (eurMin == null || eurMax == null) return const SizedBox.shrink();
+                              
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: code == 'TRA050' 
+                                            ? Colors.green.shade100
+                                            : Colors.grey.shade200,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        code,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: code == 'TRA050' 
+                                              ? Colors.green.shade800
+                                              : Colors.grey.shade700,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        ficha.split(' - ').last,
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${_formatCurrency(eurMin)} - ${_formatCurrency(eurMax)}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // 🆕 REAL vs STANDARD KM COMPARISON
+                      if (caeResults.containsKey('TRA050')) ...[
+                        Builder(
+                          builder: (context) {
+                            final tra050 = caeResults['TRA050'] as Map<String, dynamic>;
+                            final standardKm = tra050['standard_km_year'];
+                            
+                            if (standardKm != null) {
+                              return Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [Colors.green.shade50, Colors.green.shade100],
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.green.shade300),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(Icons.speed, size: 20, color: Colors.green.shade700),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          '¿Por qué es elegible?',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.green.shade900,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Km real (últimos 12 meses)',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.green.shade700,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                kmReales == 'N/A' ? 'No disponible' : '${_formatNumber(kmReales)} km',
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 16),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Km estándar MITECO',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  color: Colors.green.shade700,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${_formatNumber(standardKm)} km/año',
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Container(
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.lightbulb, size: 18, color: Colors.amber.shade700),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: Text(
+                                              'El subsidio se calcula usando el km estándar MITECO, no tus km reales. ¡Esto maximiza tu valor!',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: Colors.grey.shade800,
+                                                height: 1.3,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                            return const SizedBox.shrink();
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 24),
+                      
+                      // 🆕 NEXT STEPS / TIMELINE
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Colors.purple.shade50, Colors.purple.shade100],
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.purple.shade300),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.schedule, size: 20, color: Colors.purple.shade700),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Próximos Pasos',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.purple.shade900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            ...caeResults.entries.map((entry) {
+                              final code = entry.key;
+                              final measure = entry.value as Map<String, dynamic>;
+                              final eligible = measure['eligible'] ?? false;
+                              
+                              String statusText = '';
+                              Color statusColor = Colors.grey;
+                              IconData statusIcon = Icons.pending;
+                              
+                              if (code == 'TRA050' && eligible) {
+                                statusText = '✓ Listo para reclamar ahora';
+                                statusColor = Colors.green;
+                                statusIcon = Icons.check_circle;
+                              } else if (code == 'TRA020' && eligible) {
+                                statusText = '✓ Disponible - Requiere instalación telemática';
+                                statusColor = Colors.orange;
+                                statusIcon = Icons.build_circle;
+                              } else if (code == 'TRA010' && eligible) {
+                                statusText = '✓ Disponible - Cambio de neumáticos';
+                                statusColor = Colors.blue;
+                                statusIcon = Icons.tire_repair;
+                              } else {
+                                statusText = 'No elegible actualmente';
+                                statusColor = Colors.grey;
+                                statusIcon = Icons.block;
+                              }
+                              
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  children: [
+                                    Icon(statusIcon, size: 16, color: statusColor),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        code,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        statusText,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey.shade800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.info, size: 18, color: Colors.purple.shade700),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Pulsa "Reclamar" abajo para iniciar el proceso oficial con las autoridades.',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                       const SizedBox(height: 24),
                       
                       // CAE Measures
