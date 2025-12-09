@@ -296,11 +296,24 @@ class _AuthScreenState extends State<AuthScreen> {
       final bridge = GoogleAuthWebBridge();
       print('✅ GoogleAuthWebBridge created');
       
-      print('\n🔍 Step 4: Opening Google Sign-In POPUP...');
-      print('   This will open a popup window (NO redirect, NO page reload)');
-      print('   Data will remain in memory during popup');
+      // 🔧 CRITICAL FIX: Serialize vehicleData and caeResults before redirect
+      // This data will be saved to sessionStorage BEFORE Google redirect
+      final stateData = jsonEncode({
+        'vehicle_data': widget.vehicleData,
+        'cae_results': widget.caeResults,
+      });
       
-      final userData = await bridge.signInWithGoogle();
+      print('\n📦 Step 3.5: Preparing data for sessionStorage backup...');
+      print('   vehicle_data: ${widget.vehicleData != null ? "✅ Present (${widget.vehicleData!['matricula']})" : "❌ Missing"}');
+      print('   cae_results: ${widget.caeResults != null ? "✅ Present (${widget.caeResults!.keys.length} measures)" : "❌ Missing"}');
+      print('   stateData length: ${stateData.length} bytes');
+      print('   This data will survive the Google redirect!');
+      
+      print('\n🔍 Step 4: Opening Google Sign-In with data backup...');
+      print('   This will redirect to Google (page will reload)');
+      print('   Data backed up to sessionStorage before redirect');
+      
+      final userData = await bridge.signInWithGoogle(stateData: stateData);
       
       print('✅ Step 5: Got user data from Google!');
       print('   Name: ${userData['name']}');

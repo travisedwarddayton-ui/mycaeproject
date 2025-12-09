@@ -6,16 +6,20 @@ import 'package:flutter/foundation.dart';
 /// Web-specific Google Auth using JavaScript bridge
 /// Uses POPUP-based authentication (no redirect, no page reload)
 class GoogleAuthWebBridge {
-  /// Sign in with Google using POPUP flow
-  /// Opens popup window, returns immediately to same page (data stays in memory)
-  /// [stateData] IGNORED - popup doesn't need state preservation
+  /// Sign in with Google using REDIRECT flow
+  /// Redirects to Google, page reloads, data preserved in sessionStorage
+  /// [stateData] CRITICAL - JSON string with vehicleData and caeResults
   Future<Map<String, String>> signInWithGoogle({String? stateData}) async {
-    print('🌐 Using Google Auth Bridge with POPUP (pure JavaScript)');
-    print('   ✅ Popup opens, user signs in, popup closes, code continues');
-    print('   ✅ NO redirect, NO page reload, data stays in widget memory');
+    print('🌐 Using Google Auth Bridge with REDIRECT (pure JavaScript)');
+    print('   ✅ Redirect to Google, user signs in, redirect back');
+    print('   ✅ Data preserved in sessionStorage during redirect');
     
     if (stateData != null) {
-      print('⚠️ stateData parameter IGNORED (popup auth doesn\'t need it)');
+      print('📦 Passing state data to JavaScript bridge');
+      print('   Data length: ${stateData.length} bytes');
+      print('   This will be saved to sessionStorage BEFORE redirect');
+    } else {
+      print('⚠️ WARNING: No stateData provided - vehicleData/caeResults will be LOST!');
     }
     
     try {
@@ -38,12 +42,13 @@ class GoogleAuthWebBridge {
         throw Exception('Firebase not available in JavaScript');
       }
       
-      print('🔍 Calling bridge.signIn() with POPUP...');
-      print('   ✅ This will open a popup window (NOT redirect)');
-      print('   ✅ Popup will close automatically after sign-in');
+      print('🔍 Calling bridge.signIn() with data backup...');
+      print('   ✅ This will save data to sessionStorage');
+      print('   ✅ Then redirect to Google (page will reload)');
+      print('   ✅ Data will be recovered after redirect');
       
-      // Call the signIn method (stateData ignored by JavaScript)
-      final jsPromise = bridge.callMethod('signIn');
+      // 🔧 CRITICAL FIX: Pass stateData to JavaScript to save BEFORE redirect
+      final jsPromise = bridge.callMethod('signIn', [stateData]);
       
       // Convert JavaScript Promise to Dart Future
       final completer = Completer<Map<String, String>>();
