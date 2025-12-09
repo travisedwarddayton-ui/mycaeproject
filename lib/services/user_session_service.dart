@@ -1,7 +1,8 @@
-import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import 'dart:html' as html; // Web-safe storage
 
 /// Service to manage user session persistence
+/// ✅ CRITICAL FIX: Replaced SharedPreferences with web-safe localStorage
 class UserSessionService {
   static const String _keyUserData = 'user_session_data';
   static const String _keyIsLoggedIn = 'is_logged_in';
@@ -14,8 +15,6 @@ class UserSessionService {
     required String name,
     Map<String, dynamic>? googleProfile,  // ← NEW: Optional google_profile parameter
   }) async {
-    final prefs = await SharedPreferences.getInstance();
-    
     final userData = {
       'uid': uid,
       'email': email,
@@ -24,8 +23,9 @@ class UserSessionService {
       'google_profile': googleProfile,  // ← NEW: Store complete profile
     };
     
-    await prefs.setString(_keyUserData, jsonEncode(userData));
-    await prefs.setBool(_keyIsLoggedIn, true);
+    // ✅ Use web-safe localStorage instead of SharedPreferences
+    html.window.localStorage[_keyUserData] = jsonEncode(userData);
+    html.window.localStorage[_keyIsLoggedIn] = 'true';
     
     print('✅ User session saved: $email');
     if (googleProfile != null) {
@@ -40,14 +40,14 @@ class UserSessionService {
   /// ✅ CRITICAL FIX: Now returns complete session data including google_profile
   static Future<Map<String, dynamic>?> getUserSession() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final isLoggedIn = prefs.getBool(_keyIsLoggedIn) ?? false;
+      final isLoggedInStr = html.window.localStorage[_keyIsLoggedIn];
+      final isLoggedIn = isLoggedInStr == 'true';
       
       if (!isLoggedIn) {
         return null;
       }
       
-      final userDataString = prefs.getString(_keyUserData);
+      final userDataString = html.window.localStorage[_keyUserData];
       if (userDataString == null) {
         return null;
       }
@@ -70,15 +70,14 @@ class UserSessionService {
 
   /// Check if user is currently logged in
   static Future<bool> isLoggedIn() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyIsLoggedIn) ?? false;
+    final isLoggedInStr = html.window.localStorage[_keyIsLoggedIn];
+    return isLoggedInStr == 'true';
   }
 
   /// Clear user session (logout)
   static Future<void> clearUserSession() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_keyUserData);
-    await prefs.setBool(_keyIsLoggedIn, false);
+    html.window.localStorage.remove(_keyUserData);
+    html.window.localStorage[_keyIsLoggedIn] = 'false';
     print('✅ User session cleared');
   }
 
