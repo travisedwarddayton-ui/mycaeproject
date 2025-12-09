@@ -341,6 +341,87 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  /// Handle direct Google Sign-In from home screen (no PDF upload)
+  Future<void> _handleDirectGoogleSignIn() async {
+    print('\n🟢 DIRECT GOOGLE SIGN-IN FROM HOME SCREEN');
+    print('   User wants to access Dashboard without uploading PDF');
+    
+    try {
+      setState(() {
+        _isProcessing = true;
+      });
+      
+      // Check if already logged in
+      final isLoggedIn = await UserSessionService.isLoggedIn();
+      final userSession = await UserSessionService.getUserSession();
+      
+      if (isLoggedIn && userSession != null && userSession['email'] != null) {
+        print('✅ User already logged in: ${userSession['email']}');
+        
+        if (mounted) {
+          // Navigate directly to Dashboard
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DashboardScreen(
+                userEmail: userSession['email'] as String,
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      
+      // User not logged in - trigger Google Sign-In
+      print('🔐 User not logged in - triggering Google Sign-In...');
+      
+      if (kIsWeb) {
+        final bridge = GoogleAuthWebBridge();
+        
+        // No vehicle data to pass (user signing in without PDF)
+        final stateData = jsonEncode({
+          'vehicle_data': null,
+          'cae_results': null,
+        });
+        
+        print('🌐 Calling signInWithGoogle (redirect-based)...');
+        // This will redirect to Google - page will reload
+        await bridge.signInWithGoogle(stateData: stateData);
+        
+        // Note: Code after this won't execute because of redirect
+        // AuthCheckScreen will handle the return from Google
+        
+      } else {
+        // Fallback for non-web platforms
+        print('⚠️ Direct Google Sign-In only supported on web');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Google Sign-In solo disponible en web'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+      }
+      
+    } catch (e) {
+      print('❌ Error in direct Google Sign-In: $e');
+      
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al iniciar sesión: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _pickAndProcessPDF() async {
     try {
       await RemoteLogger.info('\n🔵 STEP 1: File picker opened');
@@ -744,6 +825,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ],
                     ),
                   ),
+            const SizedBox(height: 24),
+
+            // Google Sign-In button
+            OutlinedButton.icon(
+              onPressed: _handleDirectGoogleSignIn,
+              icon: Image.network(
+                'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg',
+                height: 24,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Icon(Icons.g_mobiledata, size: 24);
+                },
+              ),
+              label: const Text(
+                'Iniciar sesión con Google',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.black87,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 18,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30),
+                ),
+                side: BorderSide(color: Colors.grey.shade300, width: 2),
+                backgroundColor: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 16),
+            
+            Text(
+              'Accede a tu panel de vehículos',
+              style: TextStyle(
+                fontSize: 13,
+                color: Colors.grey.shade500,
+                fontStyle: FontStyle.italic,
+              ),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 24),
 
             // Info text
