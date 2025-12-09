@@ -61,10 +61,14 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           final googleProfile = redirectResult['google_profile'] as Map<String, dynamic>?;
           
           if (kDebugMode) {
-            debugPrint('✅ Found redirect result!');
+            debugPrint('\n════════════════════════════════════════════════════════════════');
+            debugPrint('✅ REDIRECT RESULT FOUND!');
+            debugPrint('════════════════════════════════════════════════════════════════');
             debugPrint('   Email: $userEmail');
             debugPrint('   Name: $userName');
+            debugPrint('   UID: $googleUid');
             debugPrint('   Has google_profile: ${googleProfile != null}');
+            debugPrint('   redirectResult keys: ${redirectResult.keys.toList()}');
           }
           
           // ✅ CRITICAL FIX: Retrieve vehicle data from sessionStorage
@@ -76,7 +80,9 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           
           if (stateData != null && stateData.isNotEmpty) {
             if (kDebugMode) {
-              debugPrint('✅ OAuth state found! Extracting vehicle data...');
+              debugPrint('\n🔍 OAuth State Check:');
+              debugPrint('   State data length: ${stateData.length} bytes');
+              debugPrint('   State data preview: ${stateData.length > 100 ? stateData.substring(0, 100) + "..." : stateData}');
             }
             
             try {
@@ -85,17 +91,28 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
               caeResults = stateJson['cae_results'] as Map<String, dynamic>?;
               
               if (kDebugMode) {
-                debugPrint('   vehicle_data: ${vehicleData != null ? "✅ Found (${vehicleData['matricula']})" : "❌ Missing"}');
-                debugPrint('   cae_results: ${caeResults != null ? "✅ Found (${caeResults.keys.length} measures)" : "❌ Missing"}');
+                debugPrint('\n✅ OAuth state PARSED successfully!');
+                debugPrint('   vehicle_data: ${vehicleData != null ? "✅ Found (matricula: ${vehicleData['matricula']})" : "❌ Missing or null"}');
+                debugPrint('   cae_results: ${caeResults != null ? "✅ Found (${caeResults.keys.length} measures: ${caeResults.keys.toList()})" : "❌ Missing or null"}');
+                
+                if (vehicleData != null) {
+                  debugPrint('   Vehicle details:');
+                  debugPrint('      - matricula: ${vehicleData['matricula']}');
+                  debugPrint('      - tipo: ${vehicleData['tipo']}');
+                  debugPrint('      - fecha_matriculacion: ${vehicleData['fecha_matriculacion']}');
+                }
               }
             } catch (e) {
               if (kDebugMode) {
-                debugPrint('⚠️ Error parsing state data: $e');
+                debugPrint('\n❌ Error parsing state data: $e');
+                debugPrint('   State data was: $stateData');
               }
             }
           } else {
             if (kDebugMode) {
-              debugPrint('⚠️ No OAuth state found - checking sessionStorage backup...');
+              debugPrint('\n⚠️ OAuth state is NULL or EMPTY!');
+              debugPrint('   stateData: $stateData');
+              debugPrint('   Checking sessionStorage backup...');
             }
             
             // Fallback: Check sessionStorage directly
@@ -143,7 +160,12 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           // ✅ CRITICAL FIX: If we have vehicle data, SAVE IT NOW!
           if (vehicleData != null && caeResults != null) {
             if (kDebugMode) {
-              debugPrint('\n💾 Saving document to MongoDB after redirect...');
+              debugPrint('\n════════════════════════════════════════════════════════════════');
+              debugPrint('💾 SAVING DOCUMENT TO MONGODB');
+              debugPrint('════════════════════════════════════════════════════════════════');
+              debugPrint('   User: $userName ($userEmail)');
+              debugPrint('   Vehicle: ${vehicleData['matricula']} (${vehicleData['tipo']})');
+              debugPrint('   CAE Measures: ${caeResults.keys.toList()}');
             }
             
             try {
@@ -177,8 +199,19 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
             }
           } else {
             if (kDebugMode) {
-              debugPrint('\n⚠️ No vehicle data found after redirect');
-              debugPrint('   User may have signed in from Dashboard, not PDF upload flow');
+              debugPrint('\n════════════════════════════════════════════════════════════════');
+              debugPrint('⚠️ NO VEHICLE DATA TO SAVE');
+              debugPrint('════════════════════════════════════════════════════════════════');
+              debugPrint('   vehicleData: $vehicleData');
+              debugPrint('   caeResults: $caeResults');
+              debugPrint('   ');
+              debugPrint('   REASON: User signed in WITHOUT uploading PDF first');
+              debugPrint('   - Scenario 1: User clicked Google Sign-In from Dashboard');
+              debugPrint('   - Scenario 2: User refreshed page during redirect');
+              debugPrint('   - Scenario 3: sessionStorage was cleared by browser');
+              debugPrint('   ');
+              debugPrint('   SOLUTION: User can upload PDF from Dashboard after login');
+              debugPrint('════════════════════════════════════════════════════════════════');
             }
           }
           

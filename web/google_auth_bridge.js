@@ -20,13 +20,26 @@ window.googleAuthBridge = {
     console.log('   ✅ Using redirect to avoid popup blockers');
     console.log('   ✅ Data will be preserved in sessionStorage during redirect');
     
-    // Save state data to sessionStorage before redirect
+    // 🔧 CRITICAL FIX: Save to BOTH sessionStorage AND localStorage
+    // sessionStorage might be cleared on cross-origin redirect
+    // localStorage persists across redirects and page reloads
     if (stateData) {
       try {
+        // Generate unique key with timestamp to avoid conflicts
+        const timestamp = Date.now();
+        const uniqueKey = `cae_pending_auth_${timestamp}`;
+        
         sessionStorage.setItem('oauth_state_backup', stateData);
         console.log('✅ State data saved to sessionStorage (length:', stateData.length, 'bytes)');
+        
+        // BACKUP: Also save to localStorage with unique key
+        localStorage.setItem(uniqueKey, stateData);
+        localStorage.setItem('cae_pending_auth_key', uniqueKey);  // Store the key for retrieval
+        localStorage.setItem('cae_pending_auth_timestamp', timestamp.toString());
+        console.log('✅ State data ALSO backed up to localStorage with key:', uniqueKey);
+        console.log('   This guarantees data survives cross-origin redirect!');
       } catch (e) {
-        console.error('❌ Failed to save state to sessionStorage:', e);
+        console.error('❌ Failed to save state:', e);
       }
     } else {
       console.warn('⚠️ No stateData provided - vehicle and CAE data may be lost during redirect!');
@@ -126,11 +139,12 @@ window.googleAuthBridge = {
             console.log('   User emailVerified:', user.emailVerified);
             console.log('   User phoneNumber:', user.phoneNumber);
             
-            // CRITICAL: Retrieve OAuth state from sessionStorage
+            // CRITICAL: Retrieve OAuth state from sessionStorage OR localStorage
             // Firebase signInWithRedirect does NOT preserve custom state parameters!
             let oauthState = null;
             
             try {
+              // Try sessionStorage first (fastest)
               oauthState = sessionStorage.getItem('oauth_state_backup');
               if (oauthState) {
                 console.log('\n✅ ✅ OAuth state recovered from sessionStorage:');
@@ -138,12 +152,36 @@ window.googleAuthBridge = {
                 console.log('   Preview:', oauthState.substring(0, 50) + '...');
                 sessionStorage.removeItem('oauth_state_backup');
               } else {
-                console.warn('\n⚠️ ⚠️ WARNING: No OAuth state in sessionStorage!');
-                console.warn('   This means vehicle_data and cae_results will NOT be saved!');
-                console.warn('   Falling back to localStorage...');
+                console.warn('\n⚠️ sessionStorage EMPTY - trying localStorage backup...');
+                
+                // FALLBACK: Try localStorage (survives cross-origin redirects)
+                const pendingKey = localStorage.getItem('cae_pending_auth_key');
+                const timestamp = localStorage.getItem('cae_pending_auth_timestamp');
+                
+                if (pendingKey) {
+                  console.log('   Found pending auth key:', pendingKey);
+                  
+                  oauthState = localStorage.getItem(pendingKey);
+                  if (oauthState) {
+                    console.log('\n✅ ✅ ✅ OAuth state RECOVERED from localStorage!');
+                    console.log('   Length:', oauthState.length, 'bytes');
+                    console.log('   Saved at:', new Date(parseInt(timestamp)).toISOString());
+                    console.log('   Preview:', oauthState.substring(0, 50) + '...');
+                    
+                    // Clean up localStorage
+                    localStorage.removeItem(pendingKey);
+                    localStorage.removeItem('cae_pending_auth_key');
+                    localStorage.removeItem('cae_pending_auth_timestamp');
+                  } else {
+                    console.error('❌ localStorage key found but data missing!');
+                  }
+                } else {
+                  console.warn('❌ No pending auth data in localStorage either!');
+                  console.warn('   User may have signed in without uploading PDF');
+                }
               }
             } catch (e) {
-              console.error('❌ Failed to retrieve sessionStorage:', e);
+              console.error('❌ Failed to retrieve OAuth state:', e);
             }
             
             // ✅ CRITICAL FIX: Extract OpenID Connect ID Token with full profile claims
@@ -253,9 +291,22 @@ window.googleAuthBridge = {
                 const urlParams = new URLSearchParams(window.location.search);
                 oauthState = urlParams.get('state');
                 if (!oauthState) {
+                  // Try sessionStorage
                   oauthState = sessionStorage.getItem('oauth_state_backup');
                   if (oauthState) {
                     sessionStorage.removeItem('oauth_state_backup');
+                  } else {
+                    // FALLBACK: Try localStorage
+                    const pendingKey = localStorage.getItem('cae_pending_auth_key');
+                    if (pendingKey) {
+                      oauthState = localStorage.getItem(pendingKey);
+                      if (oauthState) {
+                        console.log('✅ FALLBACK: OAuth state recovered from localStorage');
+                        localStorage.removeItem(pendingKey);
+                        localStorage.removeItem('cae_pending_auth_key');
+                        localStorage.removeItem('cae_pending_auth_timestamp');
+                      }
+                    }
                   }
                 }
               } catch (e) {
@@ -371,7 +422,36 @@ window.googleAuthBridge = {
       name: user.displayName || 'Usuario Google',
       photoUrl: user.photoURL || ''
     };
+  },
+  
+  /**
+   * Clean up old pending auth data (older than 5 minutes)
+   * Prevents localStorage pollution from abandoned sign-ins
+   */
+  cleanupOldPendingAuth: function() {
+    try {
+      const timestamp = localStorage.getItem('cae_pending_auth_timestamp');
+      if (timestamp) {
+        const age = Date.now() - parseInt(timestamp);
+        const maxAge = 5 * 60 * 1000; // 5 minutes
+        
+        if (age > maxAge) {
+          console.log('🧹 Cleaning up old pending auth data (age:', Math.floor(age / 1000), 'seconds)');
+          const pendingKey = localStorage.getItem('cae_pending_auth_key');
+          if (pendingKey) {
+            localStorage.removeItem(pendingKey);
+          }
+          localStorage.removeItem('cae_pending_auth_key');
+          localStorage.removeItem('cae_pending_auth_timestamp');
+        }
+      }
+    } catch (e) {
+      console.warn('⚠️ Failed to cleanup old pending auth:', e);
+    }
   }
 };
 
 console.log('✅ Google Auth Bridge loaded and ready');
+
+// Clean up old pending auth data on page load
+window.googleAuthBridge.cleanupOldPendingAuth();
