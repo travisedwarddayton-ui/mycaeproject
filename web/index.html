@@ -65,6 +65,16 @@
         firebase.initializeApp(firebaseConfig);
         console.log('✅ Firebase initialized in HTML (before Flutter)');
         console.log('✅ Firebase apps:', firebase.apps.length);
+        
+        // 🔧 MOBILE CRITICAL FIX: Set auth persistence to LOCAL (survives browser refresh)
+        // Default is SESSION which gets cleared on mobile browsers during redirects
+        firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+          .then(() => {
+            console.log('✅ Firebase auth persistence set to LOCAL (survives redirects)');
+          })
+          .catch((error) => {
+            console.error('❌ Failed to set auth persistence:', error);
+          });
       } catch (error) {
         console.error('❌ Firebase initialization error:', error);
       }
@@ -143,25 +153,140 @@
             console.log('═══════════════════════════════════════════════════════════════');
             
             return new Promise((resolve, reject) => {
-              // 🔧 MOBILE FIX: Increased timeout to 10 seconds for slower mobile networks
-              const timeout = setTimeout(() => {
-                console.warn('⏰ MOBILE: Auth state timeout (10s) - processing anyway...');
-                processAuthState();
-              }, 10000);
+              // 🔧 MOBILE CRITICAL: Call getRedirectResult() FIRST to process the redirect
+              console.log('🔄 Calling firebase.auth().getRedirectResult()...');
               
-              let authStateResolved = false;
-              firebase.auth().onAuthStateChanged(function(user) {
-                if (authStateResolved) return;
-                authStateResolved = true;
-                clearTimeout(timeout);
-                console.log('✅ MOBILE: Auth state changed event fired!');
-                console.log('   User exists:', !!user);
-                if (user) {
-                  console.log('   User UID:', user.uid);
-                  console.log('   User Email:', user.email);
+              firebase.auth().getRedirectResult()
+                .then(function(result) {
+                  console.log('📋 getRedirectResult() response:', result);
+                  
+                  if (result && result.user) {
+                    console.log('✅ ✅ ✅ REDIRECT RESULT HAS USER!');
+                    console.log('   User UID:', result.user.uid);
+                    console.log('   User Email:', result.user.email);
+                    console.log('   User Name:', result.user.displayName);
+                    
+                    // 🚨 MOBILE ALERT
+                    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                      alert('✅ getRedirectResult SUCCESS!\nUser: ' + result.user.email);
+                    }
+                    
+                    // Process this user immediately
+                    processAuthStateWithUser(result.user);
+                  } else {
+                    console.log('ℹ️  getRedirectResult() returned null - no redirect happened');
+                    console.log('   Checking currentUser as fallback...');
+                    
+                    // Fallback: wait for auth state
+                    const timeout = setTimeout(() => {
+                      console.warn('⏰ MOBILE: Auth state timeout (10s)');
+                      processAuthState();
+                    }, 10000);
+                    
+                    let authStateResolved = false;
+                    firebase.auth().onAuthStateChanged(function(user) {
+                      if (authStateResolved) return;
+                      authStateResolved = true;
+                      clearTimeout(timeout);
+                      console.log('✅ MOBILE: Auth state changed event fired!');
+                      console.log('   User exists:', !!user);
+                      if (user) {
+                        console.log('   User UID:', user.uid);
+                        console.log('   User Email:', user.email);
+                      }
+                      processAuthState();
+                    });
+                  }
+                })
+                .catch(function(error) {
+                  console.error('❌ getRedirectResult() error:', error);
+                  
+                  // 🚨 MOBILE ALERT
+                  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                    alert('❌ getRedirectResult ERROR!\n' + error.message);
+                  }
+                  
+                  // Fallback to currentUser check
+                  processAuthState();
+                });
+              
+              function processAuthStateWithUser(user) {
+                console.log('\n🔄 MOBILE: Processing user directly from redirect result...');
+                
+                // 🚨 EXTREME MOBILE DEBUG: Alert
+                if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                  alert('✅ Processing user from redirect!\nEmail: ' + user.email + '\nUID: ' + user.uid);
                 }
-                processAuthState();
-              });
+                
+                // Try to retrieve state from storage
+                let oauthState = sessionStorage.getItem('oauth_state_backup') || '';
+                
+                if (!oauthState) {
+                  const pendingKey = localStorage.getItem('cae_pending_auth_key');
+                  if (pendingKey) {
+                    oauthState = localStorage.getItem(pendingKey) || '';
+                    console.log('✅ Retrieved state from localStorage');
+                    
+                    // Cleanup
+                    localStorage.removeItem(pendingKey);
+                    localStorage.removeItem('cae_pending_auth_key');
+                    localStorage.removeItem('cae_pending_auth_timestamp');
+                  }
+                }
+                
+                // Extract ID token for google_profile
+                user.getIdTokenResult()
+                  .then(function(idTokenResult) {
+                    console.log('✅ ID Token extracted');
+                    
+                    const claims = idTokenResult.claims;
+                    const google_profile = {
+                      sub: claims.sub || null,
+                      email: claims.email || user.email || null,
+                      email_verified: claims.email_verified || user.emailVerified || null,
+                      name: claims.name || user.displayName || null,
+                      given_name: claims.given_name || null,
+                      family_name: claims.family_name || null,
+                      picture: claims.picture || user.photoURL || null,
+                      locale: claims.locale || null,
+                      auth_time: claims.auth_time || null,
+                      iss: claims.iss || null,
+                      aud: claims.aud || null
+                    };
+                    
+                    const userData = {
+                      uid: user.uid,
+                      email: user.email,
+                      name: user.displayName || 'Usuario Google',
+                      photoUrl: user.photoURL,
+                      state: oauthState,
+                      google_profile: google_profile
+                    };
+                    
+                    console.log('✅ MOBILE: Returning user data to Flutter');
+                    console.log('   Email:', userData.email);
+                    console.log('   Name:', userData.name);
+                    
+                    // 🚨 EXTREME MOBILE DEBUG: Alert when returning to Flutter
+                    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                      alert('✅ Returning to Flutter:\nEmail: ' + userData.email + '\nName: ' + userData.name + '\nShould go to DASHBOARD now!');
+                    }
+                    
+                    resolve(userData);
+                  })
+                  .catch(function(tokenError) {
+                    console.error('❌ Token extraction failed:', tokenError);
+                    // Fallback: return without google_profile
+                    resolve({
+                      uid: user.uid,
+                      email: user.email,
+                      name: user.displayName || 'Usuario Google',
+                      photoUrl: user.photoURL,
+                      state: oauthState,
+                      google_profile: null
+                    });
+                  });
+              }
               
               function processAuthState() {
                 console.log('\n🔄 MOBILE: Processing auth state...');
