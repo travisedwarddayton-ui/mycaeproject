@@ -1,0 +1,96 @@
+═══════════════════════════════════════════════════════════════
+🚀 GCP REDIS QUICK START - 5 STEPS
+═══════════════════════════════════════════════════════════════
+
+STEP 1: CREATE REDIS IN GCP
+═══════════════════════════════════════════════════════════════
+https://console.cloud.google.com/memorystore/redis/instances
+
+Click "CREATE INSTANCE":
+  - Instance ID: cae-auth-sessions
+  - Tier: Standard (production)
+  - Capacity: 1 GB
+  - Region: europe-west4
+  - Click "CREATE"
+
+⏱️ Wait 5-10 minutes for provisioning...
+
+═══════════════════════════════════════════════════════════════
+STEP 2: GET CONNECTION DETAILS
+═══════════════════════════════════════════════════════════════
+Once READY, click instance name and copy:
+
+Primary Endpoint: 10.x.x.x:6379
+                  ↑          ↑
+                  Host       Port
+
+AUTH String: [password] (if shown)
+
+═══════════════════════════════════════════════════════════════
+STEP 3: RUN SETUP SCRIPT
+═══════════════════════════════════════════════════════════════
+cd /home/user/flutter_app_tra020/backend
+./setup_redis.sh
+
+Enter when prompted:
+  - Redis Host IP: 10.x.x.x
+  - Redis Port: 6379
+  - Redis Password: [from GCP] or skip if no AUTH
+
+═══════════════════════════════════════════════════════════════
+STEP 4: VERIFY CONNECTION
+═══════════════════════════════════════════════════════════════
+You should see:
+
+✅ Redis connection successful!
+   Host: 10.x.x.x:6379
+   Status: Connected
+
+✅ SETUP COMPLETE!
+
+═══════════════════════════════════════════════════════════════
+STEP 5: RESTART BACKEND
+═══════════════════════════════════════════════════════════════
+cd /home/user/flutter_app_tra020/backend
+
+# Export credentials
+export REDIS_HOST=10.x.x.x
+export REDIS_PORT=6379
+export REDIS_PASSWORD=your_password  # if AUTH
+
+# Start backend
+python3 api_server.py
+
+Look for:
+✅ Redis connected: 10.x.x.x:6379
+
+═══════════════════════════════════════════════════════════════
+✅ DONE! REDIS IS NOW ACTIVE
+═══════════════════════════════════════════════════════════════
+
+Your backend now stores sessions in Redis:
+  ✅ Scales to thousands of users
+  ✅ Sessions persist across restarts
+  ✅ 7-day automatic expiration
+  ✅ Sub-millisecond performance
+
+═══════════════════════════════════════════════════════════════
+🐛 TROUBLESHOOTING
+═══════════════════════════════════════════════════════════════
+
+Connection Failed?
+  → Wait longer (instance still provisioning)
+  → Check GCP Console status (must be READY)
+  → Verify host/port/password
+
+Backend still uses in-memory?
+  → Export REDIS_HOST before starting backend
+  → Check .env file exists
+  → Verify Redis instance is running
+
+═══════════════════════════════════════════════════════════════
+📚 FULL DOCUMENTATION
+═══════════════════════════════════════════════════════════════
+See: GCP_REDIS_SETUP.md for detailed guide
+
+═══════════════════════════════════════════════════════════════
