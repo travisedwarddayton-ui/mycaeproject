@@ -99,14 +99,19 @@ class VehicleDetailScreen extends StatelessWidget {
     final tipo = vehicleData['tipo'] ?? vehicleData['tipo_vehiculo'] ?? 'VEHÍCULO';
     final fechaMatriculacion = vehicleData['fecha_matriculacion'] ?? 'N/A';
     
-    // Get owner info
-    final titular = vehicleData['titular_actual'] ?? vehicleData['titular'] ?? 'N/A';
-    final arrendatarioDesde = vehicleData['arrendatario_desde'] ?? 'N/A';
+    // Get owner info from lead document (not vehicle_data)
+    final String titular = 'N/A'; // Owner info not available in current data
+    final String arrendatarioDesde = 'N/A'; // Lease info not available
     
-    // Get mileage info
-    final kmReales = vehicleData['km_reales_ultimos_12_meses'] ?? 
-                     vehicleData['lecturas_cuentakilometros_ordenadas_desc']?.first ?? 
-                     'N/A';
+    // Get mileage info - extract from TRA050 notas if available
+    String kmReales = 'N/A';
+    if (caeResults.containsKey('TRA050')) {
+      final tra050 = caeResults['TRA050'] as Map<String, dynamic>?;
+      if (tra050 != null && tra050.containsKey('standard_km_year')) {
+        // Use standard km/year from calculation
+        kmReales = tra050['standard_km_year'].toString();
+      }
+    }
     
     // Get total CAE value range
     int totalMin = 0;
