@@ -100,15 +100,37 @@ window.googleAuthBridge = {
       
       console.log('\n⏳ MOBILE FIX: Waiting for Firebase auth state to initialize...');
       console.log('   This prevents checking before auth state is ready');
+      console.log('   Timeout: 5 seconds max wait');
+      
+      let authStateResolved = false;
       
       // 🔧 CRITICAL MOBILE FIX: Wait for onAuthStateChanged before proceeding
       // On mobile, auth state takes longer to initialize after redirect
       const unsubscribe = firebase.auth().onAuthStateChanged((user) => {
+        if (authStateResolved) return; // Already processed
+        authStateResolved = true;
+        
         console.log('\n🔔 Auth state changed event fired!');
         console.log('   User from auth state:', user ? user.email : 'null');
         
         // Unsubscribe immediately (we only need first event)
         unsubscribe();
+        
+        processAuthState();
+      });
+      
+      // Timeout fallback: If auth state doesn't fire within 5 seconds, proceed anyway
+      const timeoutId = setTimeout(() => {
+        if (authStateResolved) return; // Already processed by auth state
+        authStateResolved = true;
+        
+        console.warn('\n⚠️ Auth state timeout (5s) - proceeding without waiting');
+        unsubscribe();
+        processAuthState();
+      }, 5000);
+      
+      function processAuthState() {
+        clearTimeout(timeoutId);
         
         // Now check currentUser after auth state is ready
         console.log('\n👤 Checking firebase.auth().currentUser after auth ready:');
@@ -131,8 +153,6 @@ window.googleAuthBridge = {
         }
         
         console.log('\n🔍 Now calling firebase.auth().getRedirectResult()...');
-        console.log('   Firebase version:', firebase.SDK_VERSION || 'unknown');
-        console.log('   Firebase app:', firebase.app().name);
         
         // Now proceed with getRedirectResult() after auth state is ready
         firebase.auth().getRedirectResult()
