@@ -184,8 +184,8 @@ class ProxyHandler(BaseHTTPRequestHandler):
                 if header in self.headers:
                     req.add_header(header, self.headers[header])
             
-            # Send request to backend (60s timeout for Gemini AI processing)
-            with urllib.request.urlopen(req, timeout=60) as response:
+            # Send request to backend (180s timeout for Gemini AI processing)
+            with urllib.request.urlopen(req, timeout=180) as response:
                 # Send response back to client
                 self.send_response(response.status)
                 print(f'   ✅ Backend responded with {response.status}')
