@@ -240,21 +240,44 @@
                     console.error('   Firebase auth().currentUser:', firebase.auth().currentUser);
                     clearInterval(checkAuth);
                     
-                    // 🚨 MOBILE ALERT - Show WHY it failed
-                    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-                      alert('❌ CRITICAL: Firebase NEVER authenticated!\n\n' +
-                            'Polled for 15 seconds (30 attempts)\n' +
-                            'firebase.auth().currentUser stayed NULL\n\n' +
-                            'Possible causes:\n' +
-                            '1. DuckDuckGo blocked Firebase\n' +
-                            '2. Firebase SDK not loaded\n' +
-                            '3. Google auth failed silently\n' +
-                            '4. Network timeout\n\n' +
-                            'Trying fallback methods...');
-                    }
+                    // 🔧 NEW FALLBACK: Check document.referrer to see if we came from Google
+                    console.log('🔄 Checking if we came from Google Sign-In...');
+                    console.log('   document.referrer:', document.referrer);
+                    console.log('   localStorage keys:', Object.keys(localStorage));
                     
-                    // Try getRedirectResult as last resort
-                    tryGetRedirectResult();
+                    const cameFromGoogle = document.referrer && document.referrer.includes('accounts.google.com');
+                    
+                    if (cameFromGoogle || hasPendingAuth) {
+                      console.log('✅ Confirmed: Just came from Google Sign-In');
+                      console.log('   But Firebase is blocked/not working');
+                      
+                      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                        alert('🚨 DUCKDUCKGO BLOCKING DETECTED!\n\n' +
+                              'You just signed in with Google ✅\n' +
+                              'But DuckDuckGo is blocking Firebase ❌\n\n' +
+                              'SOLUTION: Please use Chrome or Safari\n' +
+                              'for Google Sign-In on mobile.\n\n' +
+                              'DuckDuckGo privacy settings are\n' +
+                              'incompatible with Firebase authentication.');
+                      }
+                      
+                      resolve(null);
+                      
+                    } else {
+                      // Normal page load, no authentication expected
+                      console.log('ℹ️  Normal page load - no Google redirect detected');
+                      
+                      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                        alert('ℹ️  No authentication detected\n\n' +
+                              'This is a normal page load.\n' +
+                              'No Google Sign-In detected.\n\n' +
+                              'To sign in:\n' +
+                              '1. Click "Iniciar sesión con Google"\n' +
+                              '2. Use Chrome or Safari (not DuckDuckGo)');
+                      }
+                      
+                      resolve(null);
+                    }
                   }
                 }, 500); // Check every 500ms
                 

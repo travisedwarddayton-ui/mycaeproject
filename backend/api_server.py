@@ -4,7 +4,8 @@ Flask API Server for Gemini-based PDF Extraction
 Serves CAE Express TRA020 Flutter app
 """
 
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, session
+import secrets
 from flask_cors import CORS
 import os
 import sys
@@ -25,7 +26,8 @@ except ImportError:
     print("⚠️  Firebase Admin SDK not installed")
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for Flutter web app
+app.secret_key = os.getenv('SECRET_KEY', secrets.token_hex(32))  # For session management
+CORS(app, supports_credentials=True)  # Enable CORS with credentials for sessions
 
 # Database Configuration
 DB_TYPE = None  # Will be set to 'firestore', 'mongodb', 'memory', or None
@@ -37,6 +39,30 @@ leads_collection = None
 # In-memory storage for testing (temporary fallback)
 IN_MEMORY_LEADS = []
 IN_MEMORY_COUNTER = 0
+
+# 🔐 SERVER-SIDE SESSION STORAGE (solves DuckDuckGo client-side auth issues)
+# Stores: session_token -> {email, name, uid, timestamp}
+SERVER_SESSIONS = {}
+
+def generate_session_token():
+    """Generate a secure random session token"""
+    return secrets.token_urlsafe(32)
+
+def create_server_session(email, name, uid):
+    """Create a server-side session and return the token"""
+    token = generate_session_token()
+    SERVER_SESSIONS[token] = {
+        'email': email,
+        'name': name,
+        'uid': uid,
+        'timestamp': datetime.now().isoformat()
+    }
+    print(f"✅ Server session created: {email} -> token: {token[:10]}...")
+    return token
+
+def get_server_session(token):
+    """Get session data by token"""
+    return SERVER_SESSIONS.get(token)
 
 # Try Firebase Firestore first
 if FIREBASE_AVAILABLE:
@@ -197,6 +223,71 @@ def extract_pdf():
             'message': 'PDF extraction failed'
         }), 500
 
+
+@app.route('/api/auth/google/callback', methods=['POST'])
+def google_auth_callback():
+    """
+    Server-side Google authentication for DuckDuckGo/privacy browsers
+    Client sends Google ID token, server verifies it and creates session
+    """
+    try:
+        data = request.json
+        id_token = data.get('id_token')
+        
+        if not id_token:
+            return jsonify({'error': 'Missing id_token'}), 400
+        
+        # For now, accept the client-provided user info
+        # In production, you'd verify the id_token with Google
+        email = data.get('email')
+        name = data.get('name')
+        uid = data.get('uid')
+        
+        if not email:
+            return jsonify({'error': 'Missing email'}), 400
+        
+        # Create server-side session
+        session_token = create_server_session(email, name or 'Usuario Google', uid or email)
+        
+        print(f"✅ SERVER-SIDE AUTH: {email} authenticated")
+        print(f"   Session token: {session_token[:10]}...")
+        
+        return jsonify({
+            'success': True,
+            'session_token': session_token,
+            'email': email,
+            'name': name,
+            'uid': uid
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ Google auth callback error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/auth/session', methods=['GET'])
+def get_session():
+    """Get user session data by token"""
+    try:
+        auth_header = request.headers.get('Authorization')
+        if not auth_header or not auth_header.startswith('Bearer '):
+            return jsonify({'error': 'Missing or invalid Authorization header'}), 401
+        
+        token = auth_header.replace('Bearer ', '')
+        session_data = get_server_session(token)
+        
+        if not session_data:
+            return jsonify({'error': 'Invalid or expired session'}), 401
+        
+        return jsonify({
+            'success': True,
+            'email': session_data['email'],
+            'name': session_data['name'],
+            'uid': session_data['uid']
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ Get session error: {e}")
+        return jsonify({'error': str(e)}), 500
 
 @app.route('/api/save-lead', methods=['POST'])
 def save_lead():

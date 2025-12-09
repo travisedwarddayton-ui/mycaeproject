@@ -346,10 +346,11 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
             debugPrint('   ✅ MOBILE: Firebase currentUser exists!');
             debugPrint('   Email: ${currentUser['email']}');
             debugPrint('   Name: ${currentUser['name']}');
+            debugPrint('   Server auth: ${currentUser['server_auth'] ?? false}');
             debugPrint('   🚀 IMMEDIATE navigation to Dashboard...');
           }
           
-          // Save session immediately
+          // Save session immediately (works for both Firebase and server auth)
           await UserSessionService.saveUserSession(
             uid: currentUser['uid'] ?? '',
             email: currentUser['email'] ?? '',
