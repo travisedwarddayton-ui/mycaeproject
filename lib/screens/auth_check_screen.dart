@@ -313,6 +313,26 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
       try {
         final mobileBridge = GoogleAuthWebBridge();
         final currentUser = await mobileBridge.getCurrentUser();
+        
+        // 🚨 EXTREME DEBUG: Show on-screen message
+        if (mounted && currentUser != null && currentUser['email'] != null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ MOBILE DEBUG: User found! ${currentUser['email']}\nNavigating to Dashboard...'),
+              duration: const Duration(seconds: 3),
+              backgroundColor: Colors.green,
+            ),
+          );
+        } else if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('❌ MOBILE DEBUG: No user found!\nWill check other methods...'),
+              duration: const Duration(seconds: 3),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        
         if (currentUser != null && currentUser['email'] != null) {
           if (kDebugMode) {
             debugPrint('   ✅ MOBILE: Firebase currentUser exists!');
@@ -328,6 +348,9 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
             name: currentUser['name'] ?? 'Usuario Google',
             googleProfile: null,
           );
+          
+          // Small delay to ensure snackbar is visible
+          await Future.delayed(const Duration(milliseconds: 500));
           
           if (!mounted) return;
           
@@ -394,6 +417,20 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         debugPrint('\n❌ User NOT logged in');
         debugPrint('   🚀 Navigating to HomeScreen (PDF upload)...');
         debugPrint('════════════════════════════════════════════════════════════════════\n');
+      }
+      
+      // 🚨 EXTREME DEBUG: Show why going to HomeScreen
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('❌ MOBILE DEBUG: User NOT logged in\nGoing to HomeScreen'),
+            duration: const Duration(seconds: 3),
+            backgroundColor: Colors.red,
+          ),
+        );
+        
+        // Delay so user can see the message
+        await Future.delayed(const Duration(milliseconds: 1000));
       }
 
       Navigator.pushReplacement(

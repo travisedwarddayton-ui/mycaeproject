@@ -169,6 +169,15 @@
                 
                 console.log('   firebase.auth().currentUser:', !!currentUser);
                 
+                // 🚨 EXTREME MOBILE DEBUG: Show visible alert
+                if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                  if (currentUser) {
+                    alert('✅ MOBILE DEBUG: Firebase user found!\nEmail: ' + currentUser.email + '\nUID: ' + currentUser.uid);
+                  } else {
+                    alert('❌ MOBILE DEBUG: No Firebase user found!\nThis is why you\'re going to HomeScreen');
+                  }
+                }
+                
                 if (currentUser) {
                   console.log('═══════════════════════════════════════════════════════════════');
                   console.log('✅ ✅ ✅ MOBILE: Found currentUser!');
@@ -232,6 +241,11 @@
                       console.log('   has state:', !!userData.state);
                       console.log('   has google_profile:', !!userData.google_profile);
                       console.log('═══════════════════════════════════════════════════════════════');
+                      
+                      // 🚨 EXTREME MOBILE DEBUG: Alert when returning to Flutter
+                      if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                        alert('✅ Returning to Flutter:\nEmail: ' + userData.email + '\nName: ' + userData.name + '\nShould go to DASHBOARD now!');
+                      }
                       
                       resolve(userData);
                     })
