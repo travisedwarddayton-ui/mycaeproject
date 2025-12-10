@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Test Popup Authentication</title>
+  <style>
+    body { font-family: Arial; padding: 40px; max-width: 800px; margin: 0 auto; }
+    .test { margin: 20px 0; padding: 20px; border: 2px solid #ccc; border-radius: 8px; }
+    .pass { border-color: #4CAF50; background: #f1f8f4; }
+    .fail { border-color: #f44336; background: #ffebee; }
+    button { padding: 12px 24px; font-size: 16px; cursor: pointer; background: #1976D2; color: white; border: none; border-radius: 4px; }
+    button:hover { background: #1565C0; }
+    pre { background: #f5f5f5; padding: 12px; border-radius: 4px; overflow-x: auto; }
+    .status { font-weight: bold; margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <h1>🧪 Popup Authentication Test</h1>
+  <p>This test validates the popup-based Google Sign-In flow on privacy browsers.</p>
+  
+  <div class="test">
+    <h2>Step 1: Check Firebase SDK</h2>
+    <div id="firebase-status">Checking...</div>
+  </div>
+  
+  <div class="test">
+    <h2>Step 2: Check Google Auth Bridge</h2>
+    <div id="bridge-status">Checking...</div>
+  </div>
+  
+  <div class="test">
+    <h2>Step 3: Test Popup Sign-In</h2>
+    <button onclick="testSignIn()">🔐 Test Google Sign-In (Popup)</button>
+    <div id="signin-status"></div>
+    <pre id="user-data" style="display:none;"></pre>
+  </div>
+  
+  <div class="test">
+    <h2>Step 4: Verify Server Session</h2>
+    <div id="session-status">Waiting for sign-in...</div>
+  </div>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  
+  <!-- Firebase Config -->
+  <script>
+    const firebaseConfig = {
+      apiKey: "REDACTED_GOOGLE_KEY",
+      authDomain: "cae-express-tra020.firebaseapp.com",
+      projectId: "cae-express-tra020"
+    };
+    firebase.initializeApp(firebaseConfig);
+    
+    // Test 1: Firebase SDK
+    const fbStatus = document.getElementById('firebase-status');
+    if (firebase && firebase.SDK_VERSION) {
+      fbStatus.innerHTML = '<div class="status" style="color: green;">✅ Firebase SDK loaded (v' + firebase.SDK_VERSION + ')</div>';
+      fbStatus.parentElement.classList.add('pass');
+    } else {
+      fbStatus.innerHTML = '<div class="status" style="color: red;">❌ Firebase SDK not loaded</div>';
+      fbStatus.parentElement.classList.add('fail');
+    }
+  </script>
+  
+  <!-- Google Auth Bridge -->
+  <script src="/google_auth_bridge.js"></script>
+  
+  <script>
+    // Test 2: Google Auth Bridge
+    const bridgeStatus = document.getElementById('bridge-status');
+    if (window.googleAuthBridge && window.googleAuthBridge.signIn) {
+      bridgeStatus.innerHTML = '<div class="status" style="color: green;">✅ Google Auth Bridge loaded and ready</div>';
+      bridgeStatus.parentElement.classList.add('pass');
+    } else {
+      bridgeStatus.innerHTML = '<div class="status" style="color: red;">❌ Google Auth Bridge not found</div>';
+      bridgeStatus.parentElement.classList.add('fail');
+    }
+    
+    // Test 3: Sign-In
+    async function testSignIn() {
+      const signinStatus = document.getElementById('signin-status');
+      const userData = document.getElementById('user-data');
+      const sessionStatus = document.getElementById('session-status');
+      
+      signinStatus.innerHTML = '<div class="status" style="color: blue;">⏳ Opening Google Sign-In popup...</div>';
+      
+      try {
+        // Call the popup sign-in
+        const result = await window.googleAuthBridge.signIn(JSON.stringify({
+          vehicle_data: { test: true },
+          cae_results: { test_score: 95 }
+        }));
+        
+        signinStatus.innerHTML = '<div class="status" style="color: green;">✅ Sign-In Successful!</div>';
+        signinStatus.parentElement.classList.add('pass');
+        
+        userData.style.display = 'block';
+        userData.textContent = JSON.stringify(result, null, 2);
+        
+        // Test 4: Session verification
+        sessionStatus.innerHTML = '<div class="status" style="color: blue;">⏳ Verifying server session...</div>';
+        
+        if (result.sessionToken) {
+          const sessionResponse = await fetch('/api/auth/session', {
+            headers: {
+              'Authorization': 'Bearer ' + result.sessionToken
+            }
+          });
+          
+          if (sessionResponse.ok) {
+            const session = await sessionResponse.json();
+            sessionStatus.innerHTML = '<div class="status" style="color: green;">✅ Server session verified!</div><pre>' + JSON.stringify(session, null, 2) + '</pre>';
+            sessionStatus.parentElement.classList.add('pass');
+          } else {
+            sessionStatus.innerHTML = '<div class="status" style="color: orange;">⚠️ Session created but verification failed</div>';
+          }
+        } else {
+          sessionStatus.innerHTML = '<div class="status" style="color: orange;">⚠️ No session token returned</div>';
+        }
+        
+      } catch (error) {
+        signinStatus.innerHTML = '<div class="status" style="color: red;">❌ Sign-In Failed</div><pre>' + error.message + '</pre>';
+        signinStatus.parentElement.classList.add('fail');
+        
+        sessionStatus.innerHTML = '<div class="status" style="color: red;">❌ Cannot verify session (sign-in failed)</div>';
+        sessionStatus.parentElement.classList.add('fail');
+      }
+    }
+  </script>
+</body>
+</html>
