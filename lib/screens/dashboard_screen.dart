@@ -661,16 +661,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
           
-          // Vehicle Grid
+          // 🆕 MOBILE LISTVIEW: More information per vehicle
           Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 3,
-                childAspectRatio: 0.75,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-              ),
+            child: ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               itemCount: _userLeads.length,
               itemBuilder: (context, index) {
                 final lead = _userLeads[index];
@@ -680,22 +674,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final matricula = vehicleData?['matricula'] ?? 'N/A';
                 final tipo = vehicleData?['tipo'] ?? 'VEHÍCULO';
                 final traCode = _getTraCode(caeResults ?? {});
+                final fecha = vehicleData?['fecha_matriculacion'] ?? '';
                 
-                // Get € value
-                String eurValue = 'Valor Estimado';
+                // Calculate EUR range
+                int minValue = 0;
+                int maxValue = 0;
+                String measureName = '';
+                
                 if (caeResults != null && caeResults.isNotEmpty) {
-                  for (var measure in caeResults.values) {
-                    if (measure is Map && measure.containsKey('eur_anual_min')) {
-                      final min = measure['eur_anual_min'];
-                      eurValue = 'Valor Estimado';
-                      break;
+                  for (var entry in caeResults.entries) {
+                    final measure = entry.value;
+                    if (measure is Map && measure['eligible'] == true) {
+                      minValue += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
+                      maxValue += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+                      if (measureName.isEmpty) {
+                        measureName = entry.key;
+                      }
                     }
                   }
                 }
                 
                 return GestureDetector(
                   onTap: () {
-                    // Navigate to vehicle detail screen
                     Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -708,130 +708,137 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     );
                   },
                   child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
                       color: const Color(0xFF3D4F66),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                    child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Vehicle icon section
-                      Expanded(
-                        child: Container(
+                    child: Row(
+                      children: [
+                        // Vehicle icon section (left side)
+                        Container(
+                          width: 100,
+                          height: 120,
                           decoration: BoxDecoration(
                             color: const Color(0xFF2C3E50),
                             borderRadius: const BorderRadius.only(
-                              topLeft: Radius.circular(12),
-                              topRight: Radius.circular(12),
+                              topLeft: Radius.circular(16),
+                              bottomLeft: Radius.circular(16),
                             ),
                           ),
-                          child: Center(
-                            child: Icon(
-                              _getVehicleIcon(tipo),
-                              size: 48,
-                              color: _getVehicleColor(tipo),
-                            ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                _getVehicleIcon(tipo),
+                                size: 48,
+                                color: _getVehicleColor(tipo),
+                              ),
+                              const SizedBox(height: 8),
+                              _getStatusBadge(caeResults),
+                            ],
                           ),
                         ),
-                      ),
-                      
-                      // Vehicle info section
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Matricula and Status
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        
+                        // Vehicle details section (right side)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  matricula,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                _getStatusBadge(caeResults),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            
-                            // Tipo
-                            Text(
-                              tipo,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 8),
-                            
-                            // Value
-                            Text(
-                              eurValue,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            
-                            // TRA Code and icon
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    traCode.isEmpty ? 'Anot' : traCode,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                    ),
-                                  ),
-                                ),
+                                // Matricula
                                 Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Icon(
-                                      caeResults != null && caeResults.isNotEmpty
-                                          ? Icons.check_circle
-                                          : Icons.pending,
-                                      size: 14,
-                                      color: caeResults != null && caeResults.isNotEmpty
-                                          ? Colors.green
-                                          : Colors.orange,
-                                    ),
-                                    const SizedBox(width: 4),
                                     Text(
-                                      caeResults != null && caeResults.isNotEmpty
-                                          ? 'Excelente'
-                                          : 'Pendiente',
-                                      style: TextStyle(
-                                        color: caeResults != null && caeResults.isNotEmpty
-                                            ? Colors.green
-                                            : Colors.orange,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w600,
+                                      matricula,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
                                       ),
                                     ),
+                                    if (traCode.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withOpacity(0.15),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          traCode,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
+                                const SizedBox(height: 6),
+                                
+                                // Tipo
+                                Text(
+                                  tipo,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 13,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                
+                                // Fecha matriculacion
+                                if (fecha.isNotEmpty)
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.calendar_today, size: 12, color: Colors.white54),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        fecha.split(' ')[0],
+                                        style: const TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                const SizedBox(height: 10),
+                                
+                                // EUR Value
+                                if (minValue > 0 && maxValue > 0)
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.euro, size: 16, color: Colors.amber),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${formatter.format(minValue)} - ${formatter.format(maxValue)} / año',
+                                        style: const TextStyle(
+                                          color: Colors.amber,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                else
+                                  const Text(
+                                    'Valor pendiente de cálculo',
+                                    style: TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 13,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                   ),
                 );
               },
