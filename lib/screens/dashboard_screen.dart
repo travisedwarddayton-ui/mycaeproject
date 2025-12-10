@@ -23,6 +23,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<Map<String, dynamic>> _userLeads = [];
   bool _isLoading = true;
   String? _error;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   
   @override
   void initState() {
@@ -271,35 +272,94 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
   
-  /// Build timeline step widget
-  Widget _buildTimelineStep(String label, IconData icon, bool isActive) {
-    return Column(
+  /// Build drawer stat widget for collapsible info
+  Widget _buildDrawerStat(String label, String value, IconData icon) {
+    return Row(
       children: [
         Container(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: isActive 
-                ? Colors.white.withValues(alpha: 0.3)
-                : Colors.white.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(
-            icon,
-            size: 16,
-            color: Colors.white,
-          ),
+          child: Icon(icon, color: Colors.white, size: 24),
         ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: isActive ? 1.0 : 0.7),
-            fontSize: 9,
-            fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-          ),
+        const SizedBox(width: 16),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
         ),
       ],
+    );
+  }
+  
+  /// Build drawer step widget for timeline process
+  Widget _buildDrawerStep(String label, IconData icon, bool isActive) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isActive 
+            ? Colors.white.withValues(alpha: 0.1)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            color: isActive ? Colors.white : Colors.white60,
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: isActive ? Colors.white : Colors.white70,
+                fontSize: 14,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ),
+          if (isActive)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.green.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: const Text(
+                'Activo',
+                style: TextStyle(
+                  color: Colors.green,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
   
@@ -470,155 +530,134 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final formatter = NumberFormat.currency(locale: 'es_ES', symbol: '€', decimalDigits: 0);
     
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: const Color(0xFF2C3E50),
+      // 🆕 NATIVE APP: Minimal header - just euro value
       appBar: AppBar(
         backgroundColor: const Color(0xFF2C3E50),
         elevation: 0,
-        title: const Text('Mi Flota'),
+        toolbarHeight: 60,
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.euro, size: 20, color: Colors.amber),
+            const SizedBox(width: 8),
+            Text(
+              '${formatter.format(totals['totalMin'])} - ${formatter.format(totals['totalMax'])}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
         centerTitle: true,
         actions: [
-          // 🆕 Add More Reports button
+          // Menu button to open drawer
           IconButton(
-            icon: const Icon(Icons.add_circle_outline),
-            tooltip: 'Añadir más informes',
-            onPressed: () async {
-              // Navigate to HomeScreen to upload more PDFs
-              final result = await Navigator.pushNamed(context, '/home');
-              
-              // If user uploaded a new report, refresh the dashboard
-              if (result == true) {
-                _loadUserLeads();
-              }
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.menu),
+            icon: const Icon(Icons.menu, color: Colors.white),
             onPressed: () {
-              // Menu action
+              _scaffoldKey.currentState?.openEndDrawer();
             },
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // 🆕 Add More Reports Button (prominent placement)
-          Container(
-            margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: OutlinedButton.icon(
-              onPressed: () async {
-                // Navigate to HomeScreen to upload more PDFs
-                final result = await Navigator.pushNamed(context, '/home');
-                
-                // If user uploaded a new report, refresh the dashboard
-                if (result == true) {
-                  _loadUserLeads();
-                }
-              },
-              icon: const Icon(Icons.upload_file, color: Colors.white),
-              label: const Text(
-                'Añadir Más Informes DGT',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: Colors.white54, width: 2),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-          
-          // 🆕 ENHANCED Fleet Value Header with breakdown and timeline
-          Container(
-            margin: const EdgeInsets.all(16),
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF4A5F7F), Color(0xFF5A8B7F)],
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Column(
-              children: [
-                const Text(
-                  'Valor Total de tu Flota',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 14,
+      // 🆕 NATIVE APP: Floating Action Button for adding documents
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: const Color(0xFF5A8B7F),
+        child: const Icon(Icons.add, size: 28),
+        onPressed: () async {
+          final result = await Navigator.pushNamed(context, '/home');
+          if (result == true) {
+            _loadUserLeads();
+          }
+        },
+      ),
+      // 🆕 NATIVE APP: Collapsible drawer instead of footer
+      endDrawer: Drawer(
+        backgroundColor: const Color(0xFF2C3E50),
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Drawer header
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF4A5F7F), Color(0xFF5A8B7F)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '${formatter.format(totals['totalMin'])} - ${formatter.format(totals['totalMax'])}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                // 🆕 Fleet stats
-                Text(
-                  '${totals['totalVehicles']} vehículos • ${totals['eligibleVehicles']} elegibles',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                
-                // 🆕 Timeline bar
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _buildTimelineStep('Reclama hoy', Icons.upload_file, true),
-                      Container(
-                        width: 40,
-                        height: 2,
-                        color: Colors.white.withValues(alpha: 0.3),
-                      ),
-                      _buildTimelineStep('Firma', Icons.edit_document, false),
-                      Container(
-                        width: 40,
-                        height: 2,
-                        color: Colors.white.withValues(alpha: 0.3),
-                      ),
-                      _buildTimelineStep('Dinero\n3-6 meses', Icons.euro, false),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                
-                // 🆕 Average per vehicle
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.insights, size: 16, color: Colors.white70),
-                    const SizedBox(width: 8),
+                    const Text(
+                      'Detalles de la Flota',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Text(
-                      'Promedio: ${formatter.format((totals['totalMin']! + totals['totalMax']!) ~/ 2 ~/ (totals['totalVehicles'] ?? 1))} por vehículo',
+                      '${totals['totalVehicles']} vehículos • ${totals['eligibleVehicles']} elegibles',
                       style: const TextStyle(
                         color: Colors.white70,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
                       ),
                     ),
                   ],
                 ),
-              ],
+              ),
+              // Drawer content
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    _buildDrawerStat(
+                      'Valor Promedio',
+                      formatter.format((totals['totalMin']! + totals['totalMax']!) ~/ 2 ~/ (totals['totalVehicles'] ?? 1)),
+                      Icons.insights,
+                    ),
+                    const SizedBox(height: 16),
+                    const Divider(color: Colors.white24),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Proceso de Reclamación',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    _buildDrawerStep('1. Reclama hoy', Icons.upload_file, true),
+                    _buildDrawerStep('2. Firma documentos', Icons.edit_document, false),
+                    _buildDrawerStep('3. Recibe dinero (3-6 meses)', Icons.euro, false),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      body: Column(
+        children: [
+          // 🆕 NATIVE APP: Maximized document view
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Text(
+              '${_userLeads.length} Documentos',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           
