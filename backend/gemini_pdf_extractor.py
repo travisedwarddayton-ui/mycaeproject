@@ -126,21 +126,27 @@ ESQUEMA JSON REQUERIDO (exacto, sin campos extra):
   "renting": { "es_renting": "boolean", "arrendador": "string o null", "arrendatario": "string o null" },
   "datos_vehiculo": { "tipo_vehiculo": "string", "marca": "string", "modelo": "string", "fecha_matriculacion": "string (YYYY-MM-DD)", "masa_maxima_autorizada_kg": "number o null" },
   "seguro": { "compania": "string", "numero_poliza": "string", "fecha_efecto": "string (YYYY-MM-DD)" },
+  "combustible": "Diesel | Gasolina | Híbrido | Eléctrico | Desconocido",
   "historial_titulares": [ { "nombre": "string", "fecha_inicio": "string (YYYY-MM-DD)", "fecha_fin": "string (YYYY-MM-DD) o null" } ],
   "bajas_post_2023": [ { "fecha": "string (YYYY-MM-DD)", "tipo": "string", "motivo": "string" } ],
   "inspecciones_tecnicas": [ { "fecha": "string (YYYY-MM-DD)", "kilometros": "number o null", "resultado": "string", "fecha_limite": "string (YYYY-MM-DD) o null", "defectos": ["string"] o [] } ],
   "lecturas_cuentakilometros": [ { "fecha": "string (YYYY-MM-DD)", "kilometros": "number", "origen": "string" } ]
 }
 
+COMBUSTIBLE DETECTION (CRITICAL):
+- Search entire document for: "Diésel", "Diesel", "Gasolina", "Híbrido", "Eléctrico", "Gasóleo", "Hybrid", "BLUEHDI", "TDI", "E-TECH"
+- Assign "combustible" field accordingly
+- TRA010 elegible = true ONLY if combustible == "Diesel"
+
 REGLAS CRÍTICAS (OBLIGATORIAS):
-1. MATRÍCULA siempre en mayúsculas (ej: "8115MMH")
+1. MATRÍCULA siempre en mayúsculas
 2. BASTIDOR = VIN completo de 17 caracteres
 3. RENTING: si aparece "Renting: Sí" o "Alquiler sin conductor" → es_renting = true
-4. Busca historial de titulares en TODAS las páginas (incluso sin cabecera)
+4. Busca historial de titulares en TODAS las páginas
 5. Si dice cualquier variante de "sin histórico de kilometraje" → lecturas_cuentakilometros = []
 6. Defectos: incluye código + gravedad (ej: "10.03 GRAVE")
 7. Fechas: SIEMPRE YYYY-MM-DD
-8. Km: número entero sin puntos ni espacios
+8. Km: número entero sin puntos
 9. Arrays vacíos = [] nunca null
 10. Si no existe el campo → null (excepto arrays)
 
@@ -194,6 +200,7 @@ Devuelve SOLO el JSON válido."""
                 'masa_maxima_autorizada_kg': None
             },
             'seguro': {'compania': None, 'numero_poliza': None, 'fecha_efecto': None},
+            'combustible': 'Desconocido',
             'historial_titulares': [],
             'bajas_post_2023': [],
             'inspecciones_tecnicas': [],
@@ -221,6 +228,7 @@ Devuelve SOLO el JSON válido."""
                 'masa_maxima_autorizada_kg': None
             },
             'seguro': {'compania': None, 'numero_poliza': None, 'fecha_efecto': None},
+            'combustible': 'Desconocido',
             'historial_titulares': [],
             'bajas_post_2023': [],
             'inspecciones_tecnicas': [],
