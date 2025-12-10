@@ -98,19 +98,32 @@ window.googleAuthBridge = {
                   uid: userData.uid,
                   email: userData.email,
                   name: userData.name,
-                  photoUrl: userData.photoUrl,
-                  idToken: userData.idToken,
+                  photo_url: userData.photoUrl,
+                  id_token: userData.idToken,  // Backend expects snake_case!
                   state: userData.state
                 })
-              }).then(response => response.json())
+              }).then(response => {
+                if (!response.ok) {
+                  console.error('❌ Server session creation failed:', response.status, response.statusText);
+                  return response.text().then(text => {
+                    console.error('   Response:', text);
+                    throw new Error('Server returned ' + response.status);
+                  });
+                }
+                return response.json();
+              })
                 .then(session => {
-                  userData.sessionToken = session.session_token;
-                  localStorage.setItem('cae_session_token', session.session_token);
-                  console.log('✅ Server session created:', session.session_token.substring(0, 20) + '...');
-                  
-                  // Show success alert on mobile
-                  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-                    alert('✅ Authentication successful!\\n\\nEmail: ' + userData.email + '\\nToken: ' + userData.sessionToken.substring(0, 20) + '...');
+                  if (session.session_token) {
+                    userData.sessionToken = session.session_token;
+                    localStorage.setItem('cae_session_token', session.session_token);
+                    console.log('✅ Server session created:', session.session_token.substring(0, 20) + '...');
+                    
+                    // Show success alert on mobile
+                    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                      alert('✅ Authentication successful!\\n\\nEmail: ' + userData.email + '\\nToken: ' + userData.sessionToken.substring(0, 20) + '...');
+                    }
+                  } else {
+                    console.warn('⚠️ No session token in response:', session);
                   }
                   
                   resolve(userData);
