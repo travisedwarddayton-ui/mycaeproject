@@ -447,7 +447,7 @@ window.googleAuthBridge = {
             console.log('======================== REDIRECT RESULT CHECK END (ERROR) ========================\n');
             reject(error);
           });
-      });
+      }  // Close processAuthState function
     });
   },
   
