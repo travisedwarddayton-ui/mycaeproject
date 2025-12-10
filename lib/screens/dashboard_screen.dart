@@ -172,16 +172,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
               totalMax += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
             }
             
-            // Calculate carbon for TRA050 and TRA020
+            // Calculate carbon for TRA050, TRA020, and TRA010
             if (entry.key == 'TRA050' && measure['cae_total'] != null) {
               // TRA050: Total carbon over lifetime
               final caeTotal = (measure['cae_total'] as num).toDouble();
               totalCarbonKg += caeTotal * 0.252; // kgCO2e conversion
             } else if (entry.key == 'TRA020') {
-              // TRA020: Annual carbon × 7 years lifetime
+              // TRA020: Annual carbon × 7 years lifetime (k=0.075)
               final annualKm = _getStandardKm(tipo);
               final consumptionKwh = _getConsumptionKwh(tipo);
               const k = 0.075;
+              final aeeKwhCumac = k * 1 * annualKm * consumptionKwh;
+              totalCarbonKg += (aeeKwhCumac / 7) * 0.252 * 7; // Total over lifetime
+            } else if (entry.key == 'TRA010') {
+              // TRA010: Annual carbon × 7 years lifetime (k=0.045)
+              final annualKm = _getStandardKm(tipo);
+              final consumptionKwh = _getConsumptionKwh(tipo);
+              const k = 0.045; // 4.5% saving for high-efficiency tires
               final aeeKwhCumac = k * 1 * annualKm * consumptionKwh;
               totalCarbonKg += (aeeKwhCumac / 7) * 0.252 * 7; // Total over lifetime
             }
@@ -747,9 +754,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final traCode = _getTraCode(caeResults ?? {});
                 final fecha = vehicleData?['fecha_matriculacion'] ?? '';
                 
-                // Calculate EUR range
+                // Calculate all KPIs: EUR, CAE, Carbon
                 int minValue = 0;
                 int maxValue = 0;
+                int totalCAE = 0;
+                double totalCarbon = 0.0;
                 String measureName = '';
                 
                 if (caeResults != null && caeResults.isNotEmpty) {
@@ -758,6 +767,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     if (measure is Map && measure['eligible'] == true) {
                       minValue += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
                       maxValue += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+                      
+                      // CAE calculation
+                      if (entry.key == 'TRA050' && measure['cae_total'] != null) {
+                        totalCAE += (measure['cae_total'] as num).toInt();
+                      } else if (entry.key == 'TRA020' && measure['cae_anual'] != null) {
+                        totalCAE += (measure['cae_anual'] as num).toInt();
+                      } else if (entry.key == 'TRA010' && measure['cae_anual'] != null) {
+                        totalCAE += (measure['cae_anual'] as num).toInt();
+                      }
+                      
+                      // Carbon calculation
+                      if (entry.key == 'TRA050' && measure['cae_total'] != null) {
+                        final caeTotal = (measure['cae_total'] as num).toDouble();
+                        totalCarbon += caeTotal * 0.252;
+                      } else if (entry.key == 'TRA020') {
+                        final annualKm = _getStandardKm(tipo);
+                        final consumptionKwh = _getConsumptionKwh(tipo);
+                        const k = 0.075;
+                        final aeeKwhCumac = k * 1 * annualKm * consumptionKwh;
+                        totalCarbon += (aeeKwhCumac / 7) * 0.252;
+                      } else if (entry.key == 'TRA010') {
+                        final annualKm = _getStandardKm(tipo);
+                        final consumptionKwh = _getConsumptionKwh(tipo);
+                        const k = 0.045; // 4.5% saving for high-efficiency tires
+                        final aeeKwhCumac = k * 1 * annualKm * consumptionKwh;
+                        totalCarbon += (aeeKwhCumac / 7) * 0.252;
+                      }
+                      
                       if (measureName.isEmpty) {
                         measureName = entry.key;
                       }
@@ -879,23 +916,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                 const SizedBox(height: 10),
                                 
-                                // EUR Value
-                                if (minValue > 0 && maxValue > 0)
+                                // KPI 1: EUR Value
+                                if (minValue > 0 && maxValue > 0) ...[
                                   Row(
                                     children: [
-                                      const Icon(Icons.euro, size: 16, color: Colors.amber),
+                                      const Icon(Icons.euro, size: 14, color: Colors.amber),
                                       const SizedBox(width: 4),
-                                      Text(
-                                        '${formatter.format(minValue)} - ${formatter.format(maxValue)} / año',
-                                        style: const TextStyle(
-                                          color: Colors.amber,
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
+                                      Expanded(
+                                        child: Text(
+                                          '${formatter.format(minValue)} - ${formatter.format(maxValue)}',
+                                          style: const TextStyle(
+                                            color: Colors.amber,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ],
-                                  )
-                                else
+                                  ),
+                                  const SizedBox(height: 6),
+                                  
+                                  // KPI 2: CAE Total
+                                  if (totalCAE > 0)
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.bolt, size: 14, color: Colors.orange),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${NumberFormat('#,###', 'es_ES').format(totalCAE)} CAE',
+                                          style: const TextStyle(
+                                            color: Colors.orange,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  
+                                  // KPI 3: Carbon Savings
+                                  if (totalCarbon > 0) ...[
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        const Icon(Icons.eco, size: 14, color: Colors.green),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${NumberFormat('#,###', 'es_ES').format(totalCarbon.toInt())} kg CO₂',
+                                          style: const TextStyle(
+                                            color: Colors.green,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ] else
                                   const Text(
                                     'Valor pendiente de cálculo',
                                     style: TextStyle(

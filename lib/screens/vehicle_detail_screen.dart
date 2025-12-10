@@ -144,6 +144,96 @@ class VehicleDetailScreen extends StatelessWidget {
     
     return annualCarbonKg;
   }
+  
+  /// Calculate carbon savings for TRA010 (High-Efficiency Tires)
+  /// Similar to TRA020 but with k=0.045 (4.5% saving)
+  double _calculateTRA010Carbon(Map<String, dynamic> tra010, String? tipo) {
+    double annualKm = 53508; // Default for trucks
+    if (tipo != null) {
+      final tipoLower = tipo.toLowerCase();
+      if (tipoLower.contains('furgon')) {
+        annualKm = 36400;
+      } else if (tipoLower.contains('autobus') || tipoLower.contains('bus')) {
+        annualKm = 65000;
+      } else if (tipoLower.contains('turismo')) {
+        annualKm = 13073;
+      }
+    }
+    
+    double consumptionKwh = 3.15;
+    if (tipo != null) {
+      final tipoLower = tipo.toLowerCase();
+      if (tipoLower.contains('furgon')) {
+        consumptionKwh = 2.20;
+      } else if (tipoLower.contains('turismo')) {
+        consumptionKwh = 2.60;
+      }
+    }
+    
+    const k = 0.045; // 4.5% efficiency coefficient for tires
+    final aeeKwhCumac = k * 1 * annualKm * consumptionKwh;
+    final lifetime = 7.0;
+    final annualKwh = aeeKwhCumac / lifetime;
+    final annualCarbonKg = annualKwh * 0.252;
+    
+    return annualCarbonKg;
+  }
+  
+  /// Get KPI description
+  String _getKpiDescription(String code) {
+    switch (code) {
+      case 'TRA050':
+        return 'Renovación completa (scrap + EV)';
+      case 'TRA020':
+        return 'Telemática + Eco-conducción';
+      case 'TRA010':
+        return 'Neumáticos Alta Eficiencia';
+      default:
+        return code;
+    }
+  }
+  
+  /// Get when KPI applies
+  String _getKpiWhenApplies(String code) {
+    switch (code) {
+      case 'TRA050':
+        return 'Always if vehicle > 1 year old';
+      case 'TRA020':
+        return 'Only if ≥2 favorable ITVs with increasing km';
+      case 'TRA010':
+        return 'Diesel vehicles only';
+      default:
+        return 'See ficha for details';
+    }
+  }
+  
+  /// Get official formula (2025)
+  String _getKpiFormula(String code) {
+    switch (code) {
+      case 'TRA050':
+        return 'AE_TOTAL = L × f × (CVA − CVN) × V × 0.95 × 1.1';
+      case 'TRA020':
+        return 'AE_ANUAL = (real_km_year × 0.075 × 10.5) / 1000';
+      case 'TRA010':
+        return 'AE_ANUAL = (real_km_year × 0.045 × 10.5) / 1000';
+      default:
+        return 'See ficha';
+    }
+  }
+  
+  /// Get EUR range per vehicle (Dec 2025 market €58–€72/CAE)
+  String _getKpiEuroRange(String code) {
+    switch (code) {
+      case 'TRA050':
+        return '€27,800 – €520,000';
+      case 'TRA020':
+        return '€815 – €15,000 / year';
+      case 'TRA010':
+        return '€490 – €9,000 / year';
+      default:
+        return 'N/A';
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -164,13 +254,34 @@ class VehicleDetailScreen extends StatelessWidget {
       }
     }
     
-    // Get total CAE value range
+    // Get total KPIs: EUR, CAE, Carbon
     int totalMin = 0;
     int totalMax = 0;
-    for (var measure in caeResults.values) {
+    int totalCAE = 0;
+    double totalCarbon = 0.0;
+    
+    for (var entry in caeResults.entries) {
+      final measure = entry.value;
       if (measure is Map && measure['eligible'] != false) {
+        // EUR totals
         totalMin += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
         totalMax += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+        
+        // CAE totals
+        if (entry.key == 'TRA050' && measure['cae_total'] != null) {
+          totalCAE += (measure['cae_total'] as num).toInt();
+        } else if ((entry.key == 'TRA020' || entry.key == 'TRA010') && measure['cae_anual'] != null) {
+          totalCAE += (measure['cae_anual'] as num).toInt();
+        }
+        
+        // Carbon totals
+        if (entry.key == 'TRA050') {
+          totalCarbon += _calculateTRA050Carbon(measure as Map<String, dynamic>);
+        } else if (entry.key == 'TRA020') {
+          totalCarbon += _calculateTRA020Carbon(measure as Map<String, dynamic>, tipo);
+        } else if (entry.key == 'TRA010') {
+          totalCarbon += _calculateTRA010Carbon(measure as Map<String, dynamic>, tipo);
+        }
       }
     }
     
@@ -372,25 +483,152 @@ class VehicleDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
                       
-                      // Total value estimate
-                      const Text(
-                        'Válo estimato totas total',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
+                      // 📊 THREE KPIs SUMMARY
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Colors.blue.shade600, Colors.blue.shade800],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.blue.withOpacity(0.3),
+                              blurRadius: 8,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            // KPI 1: EUR Value
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(Icons.euro, color: Colors.amber, size: 28),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Valor Económico',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '${_formatCurrency(totalMin)} - ${_formatCurrency(totalMax)}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Divider(color: Colors.white24, height: 32),
+                            
+                            // KPI 2: CAE Total
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(Icons.bolt, color: Colors.orange, size: 28),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'CAE Generado',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        totalCAE > 0 
+                                            ? '${_formatNumber(totalCAE)} CAE'
+                                            : 'Pendiente cálculo',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Divider(color: Colors.white24, height: 32),
+                            
+                            // KPI 3: Carbon Savings
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.2),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(Icons.eco, color: Colors.green, size: 28),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'CO₂ Ahorrado',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        totalCarbon > 0
+                                            ? '${_formatNumber(totalCarbon.toInt())} kg CO₂'
+                                            : 'Pendiente cálculo',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        '${_formatCurrency(totalMin)} - ${_formatCurrency(totalMax)}',
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 24),
                       
                       // 🆕 BREAKDOWN OF € SOURCES
                       Container(
@@ -740,6 +978,7 @@ class VehicleDetailScreen extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    // Ficha code
                                     Text(
                                       ficha,
                                       style: TextStyle(
@@ -748,19 +987,79 @@ class VehicleDetailScreen extends StatelessWidget {
                                         color: isTRA050 ? Colors.white : Colors.black,
                                       ),
                                     ),
+                                    const SizedBox(height: 4),
+                                    // What it is
+                                    Text(
+                                      _getKpiDescription(measureCode),
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: isTRA050 ? Colors.white70 : Colors.grey.shade700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    // EUR value (actual from CAE calculation)
                                     if (eurMin != null && eurMax != null) ...[
-                                      const SizedBox(height: 4),
                                       Text(
                                         '${_formatCurrency(eurMin)} - ${_formatCurrency(eurMax)}',
                                         style: TextStyle(
                                           fontSize: 16,
                                           fontWeight: FontWeight.bold,
-                                          color: isTRA050 ? Colors.white : Colors.black,
+                                          color: isTRA050 ? Colors.white : Colors.green.shade700,
                                         ),
                                       ),
+                                      const SizedBox(height: 4),
                                     ],
+                                    // Market range reference
+                                    Text(
+                                      'Range: ${_getKpiEuroRange(measureCode)}',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: isTRA050 ? Colors.white60 : Colors.grey.shade600,
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    // When it applies
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.info_outline,
+                                          size: 12,
+                                          color: isTRA050 ? Colors.white70 : Colors.blue.shade700,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            _getKpiWhenApplies(measureCode),
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              color: isTRA050 ? Colors.white70 : Colors.blue.shade700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    // Official formula
+                                    Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: isTRA050 
+                                            ? Colors.white.withOpacity(0.1)
+                                            : Colors.grey.shade50,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        _getKpiFormula(measureCode),
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontFamily: 'monospace',
+                                          color: isTRA050 ? Colors.white : Colors.black87,
+                                        ),
+                                      ),
+                                    ),
                                     // Carbon calculation display
-                                    if (measureCode == 'TRA050' || measureCode == 'TRA020') ...[
+                                    if (measureCode == 'TRA050' || measureCode == 'TRA020' || measureCode == 'TRA010') ...[
                                       const SizedBox(height: 8),
                                       () {
                                         double carbonKg = 0.0;
@@ -768,6 +1067,8 @@ class VehicleDetailScreen extends StatelessWidget {
                                           carbonKg = _calculateTRA050Carbon(measure);
                                         } else if (measureCode == 'TRA020') {
                                           carbonKg = _calculateTRA020Carbon(measure, tipo);
+                                        } else if (measureCode == 'TRA010') {
+                                          carbonKg = _calculateTRA010Carbon(measure, tipo);
                                         }
                                         
                                         return Row(
@@ -780,12 +1081,12 @@ class VehicleDetailScreen extends StatelessWidget {
                                             const SizedBox(width: 4),
                                             Text(
                                               measureCode == 'TRA050'
-                                                  ? '${_formatNumber(carbonKg)} kg CO₂ ahorrado (vida útil)'
-                                                  : '${_formatNumber(carbonKg)} kg CO₂/año ahorrado',
+                                                  ? '🌱 ${_formatNumber(carbonKg)} kg CO₂ ahorrado (vida útil)'
+                                                  : '🌱 ${_formatNumber(carbonKg)} kg CO₂/año ahorrado',
                                               style: TextStyle(
                                                 fontSize: 12,
                                                 color: isTRA050 ? Colors.white70 : Colors.green.shade800,
-                                                fontStyle: FontStyle.italic,
+                                                fontWeight: FontWeight.w600,
                                               ),
                                             ),
                                           ],
