@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:html' as html;
 import 'package:file_picker/file_picker.dart';
 import 'vehicle_detail_screen.dart';
+import '../services/itv_processor_service.dart';
 
 /// Dashboard showing user's vehicle fleet with CAE values
 class DashboardScreen extends StatefulWidget {
@@ -318,51 +319,49 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
       }
       
-      // Get session token
-      final sessionToken = html.window.localStorage['cae_session_token'];
-      
-      // Upload PDF to backend
-      final request = http.MultipartRequest(
-        'POST',
-        Uri.parse('/api/upload'),
-      );
-      
-      request.files.add(
-        http.MultipartFile.fromBytes(
-          'file',
-          file.bytes!,
-          filename: file.name,
-        ),
-      );
-      
-      // Add user email and session token
-      request.fields['email'] = widget.userEmail;
-      if (sessionToken != null) {
-        request.headers['Authorization'] = 'Bearer $sessionToken';
-      }
-      
-      final streamedResponse = await request.send();
-      final response = await http.Response.fromStream(streamedResponse);
+      // Use the SAME working processor as HomeScreen
+      final processor = ITVProcessorService(clients: const []);
+      final record = await processor.processPDF(file.bytes!, file.name);
       
       // Close upload dialog
       if (mounted) {
         Navigator.pop(context);
       }
       
-      if (response.statusCode == 200) {
-        // Success - reload leads
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✅ Documento subido correctamente'),
-              backgroundColor: Colors.green,
-              duration: Duration(seconds: 2),
-            ),
-          );
+      if (record != null && record.caeCalculation != null) {
+        // Success - save to database via /api/save-lead (EXISTING WORKING ENDPOINT)
+        final saveResponse = await http.post(
+          Uri.parse('/api/save-lead'),
+          headers: {'Content-Type': 'application/json'},
+          body: json.encode({
+            'email': widget.userEmail,
+            'name': widget.userEmail.split('@')[0],
+            'auth_method': 'google',
+            'vehicle_data': {
+              'matricula': record.matricula,
+              'tipo': record.tipoVehiculo,
+              'fecha_matriculacion': record.fechaMatriculacion,
+            },
+            'cae_results': record.caeCalculation,
+          }),
+        );
+        
+        if (saveResponse.statusCode == 201) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('✅ Documento procesado correctamente'),
+                backgroundColor: Colors.green,
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+          _loadUserLeads(); // Refresh the list
+        } else {
+          throw Exception('Save failed: ${saveResponse.statusCode}');
         }
-        _loadUserLeads(); // Refresh the list
       } else {
-        throw Exception('Upload failed: ${response.statusCode}');
+        throw Exception('PDF processing failed');
       }
     } catch (e) {
       // Close dialog if open
