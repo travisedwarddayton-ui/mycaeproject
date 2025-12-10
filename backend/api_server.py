@@ -904,6 +904,96 @@ def get_all_leads_processor():
         }), 500
 
 
+@app.route('/api/upload', methods=['POST'])
+@rate_limit_decorator
+def upload_pdf():
+    """
+    Upload and process a PDF from customer dashboard
+    
+    Request:
+        POST /api/upload
+        Content-Type: multipart/form-data
+        Fields:
+            - file: PDF file
+            - email: User email
+        Headers:
+            - Authorization: Bearer {session_token} (optional)
+    
+    Response:
+        JSON with extraction results and lead ID
+    """
+    
+    # Check if extractor is configured
+    if extractor is None:
+        return jsonify({
+            'error': 'Gemini API not configured',
+            'message': 'Set GEMINI_API_KEY environment variable'
+        }), 500
+    
+    # Check if PDF file was uploaded
+    if 'file' not in request.files:
+        return jsonify({
+            'error': 'No PDF file provided',
+            'message': 'Upload a PDF file with key "file"'
+        }), 400
+    
+    pdf_file = request.files['file']
+    user_email = request.form.get('email', '')
+    
+    # Check file type
+    if not pdf_file.filename.endswith('.pdf'):
+        return jsonify({
+            'error': 'Invalid file type',
+            'message': 'Only PDF files are supported'
+        }), 400
+    
+    try:
+        # Read PDF bytes
+        pdf_bytes = pdf_file.read()
+        
+        # Extract data using Gemini
+        extracted_data = extractor.extract_from_bytes(pdf_bytes, pdf_file.filename)
+        
+        # Calculate CAE values
+        cae_results = calculator.calculate_all_measures(extracted_data)
+        
+        # Prepare lead data
+        lead_data = {
+            'email': user_email,
+            'filename': pdf_file.filename,
+            'source': 'customer_dashboard',
+            'status': 'pending',
+            'extracted_data': extracted_data,
+            'cae_results': cae_results,
+            'created_at': datetime.datetime.utcnow().isoformat()
+        }
+        
+        # Save to database
+        if DB_TYPE == 'mongodb':
+            result = leads_collection.insert_one(lead_data)
+            lead_id = str(result.inserted_id)
+        else:
+            # In-memory fallback
+            lead_data['id'] = str(len(IN_MEMORY_LEADS) + 1)
+            IN_MEMORY_LEADS.append(lead_data)
+            lead_id = lead_data['id']
+        
+        return jsonify({
+            'success': True,
+            'lead_id': lead_id,
+            'matricula': extracted_data.get('matricula', 'Unknown'),
+            'cae_results': cae_results,
+            'message': 'PDF processed successfully'
+        }), 200
+        
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'message': 'Failed to process PDF'
+        }), 500
+
+
 @app.route('/api/batch-extract', methods=['POST'])
 def batch_extract():
     """
