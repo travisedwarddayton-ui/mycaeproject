@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:html' as html;
+import 'package:file_picker/file_picker.dart';
 import 'vehicle_detail_screen.dart';
 
 /// Dashboard showing user's vehicle fleet with CAE values
@@ -146,6 +147,120 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _error = 'Error loading vehicles: $e';
         _isLoading = false;
       });
+    }
+  }
+  
+  /// Upload new PDF from dashboard
+  Future<void> _uploadNewPDF() async {
+    try {
+      // Pick PDF file
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+        withData: true,
+      );
+      
+      if (result == null || result.files.isEmpty) {
+        return; // User cancelled
+      }
+      
+      final file = result.files.first;
+      if (file.bytes == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Error: No se pudo leer el archivo'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+      
+      // Show upload dialog
+      if (mounted) {
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            backgroundColor: const Color(0xFF2C3E50),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(color: Colors.white),
+                const SizedBox(height: 16),
+                Text(
+                  'Subiendo ${file.name}...',
+                  style: const TextStyle(color: Colors.white),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      
+      // Get session token
+      final sessionToken = html.window.localStorage['cae_session_token'];
+      
+      // Upload PDF to backend
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('/api/upload'),
+      );
+      
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          'file',
+          file.bytes!,
+          filename: file.name,
+        ),
+      );
+      
+      // Add user email and session token
+      request.fields['email'] = widget.userEmail;
+      if (sessionToken != null) {
+        request.headers['Authorization'] = 'Bearer $sessionToken';
+      }
+      
+      final streamedResponse = await request.send();
+      final response = await http.Response.fromStream(streamedResponse);
+      
+      // Close upload dialog
+      if (mounted) {
+        Navigator.pop(context);
+      }
+      
+      if (response.statusCode == 200) {
+        // Success - reload leads
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Documento subido correctamente'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+        _loadUserLeads(); // Refresh the list
+      } else {
+        throw Exception('Upload failed: ${response.statusCode}');
+      }
+    } catch (e) {
+      // Close dialog if open
+      if (mounted && Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Error al subir: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
     }
   }
   
@@ -554,17 +669,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
         body: Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: const [
-              Icon(Icons.inbox, size: 64, color: Colors.white54),
-              SizedBox(height: 16),
-              Text(
+            children: [
+              const Icon(Icons.inbox, size: 64, color: Colors.white54),
+              const SizedBox(height: 16),
+              const Text(
                 'No tienes vehículos registrados',
                 style: TextStyle(color: Colors.white, fontSize: 18),
               ),
-              SizedBox(height: 8),
-              Text(
+              const SizedBox(height: 8),
+              const Text(
                 'Sube tu primer informe DGT para comenzar',
                 style: TextStyle(color: Colors.white70, fontSize: 14),
+              ),
+              const SizedBox(height: 32),
+              ElevatedButton.icon(
+                onPressed: _uploadNewPDF,
+                icon: const Icon(Icons.upload_file, size: 24),
+                label: const Text(
+                  'Subir Informe DGT',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF5A8B7F),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
               ),
             ],
           ),
@@ -635,14 +773,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
       ),
       // 🆕 NATIVE APP: Floating Action Button for adding documents
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: FloatingActionButton.extended(
         backgroundColor: const Color(0xFF5A8B7F),
-        child: const Icon(Icons.add, size: 28),
+        icon: const Icon(Icons.upload_file, size: 24),
+        label: const Text(
+          'Subir PDF',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         onPressed: () async {
-          final result = await Navigator.pushNamed(context, '/home');
-          if (result == true) {
-            _loadUserLeads();
-          }
+          // Upload PDF directly from dashboard
+          await _uploadNewPDF();
         },
       ),
       // 🆕 NATIVE APP: Collapsible drawer instead of footer
