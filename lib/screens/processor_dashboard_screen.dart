@@ -15,10 +15,41 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
   bool _isLoading = true;
   String? _error;
   String _searchQuery = '';
+  String _currentUser = '';
 
   @override
   void initState() {
     super.initState();
+    _checkAuthAndLoad();
+  }
+
+  Future<void> _checkAuthAndLoad() async {
+    // Check if user is authenticated
+    final processorUser = html.window.localStorage['processor_user'];
+    
+    if (processorUser == null || processorUser.isEmpty) {
+      // Not authenticated, redirect to auth screen
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.pushReplacementNamed(context, '/processor-auth');
+      });
+      return;
+    }
+
+    // Check if email ends with test.com
+    if (!processorUser.endsWith('test.com')) {
+      // Not authorized, clear session and redirect
+      html.window.localStorage.remove('processor_user');
+      html.window.localStorage.remove('processor_uid');
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.pushReplacementNamed(context, '/processor-auth');
+      });
+      return;
+    }
+
+    setState(() {
+      _currentUser = processorUser;
+    });
+
     _loadAllLeads();
   }
 
@@ -57,6 +88,17 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
         _error = 'Error: $e';
         _isLoading = false;
       });
+    }
+  }
+
+  Future<void> _signOut() async {
+    // Clear session
+    html.window.localStorage.remove('processor_user');
+    html.window.localStorage.remove('processor_uid');
+    
+    // Navigate to auth screen
+    if (mounted) {
+      Navigator.pushReplacementNamed(context, '/processor-auth');
     }
   }
 
@@ -140,6 +182,20 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
           ],
         ),
         actions: [
+          // User info
+          if (_currentUser.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Center(
+                child: Text(
+                  _currentUser,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ),
           IconButton(
             icon: const Icon(Icons.refresh, color: Colors.white),
             onPressed: _loadAllLeads,
@@ -149,6 +205,11 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
             icon: const Icon(Icons.download, color: Colors.white),
             onPressed: _isLoading ? null : _downloadCSV,
             tooltip: 'Download CSV',
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout, color: Colors.white),
+            onPressed: _signOut,
+            tooltip: 'Sign Out',
           ),
           const SizedBox(width: 8),
         ],
