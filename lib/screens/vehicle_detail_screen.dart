@@ -93,6 +93,57 @@ class VehicleDetailScreen extends StatelessWidget {
       return value.toString();
     }
   }
+  
+  /// Calculate carbon savings for TRA050
+  /// Official Formula: AE_TOTAL = L × f × (CVA - CVN) × V × a × p
+  double _calculateTRA050Carbon(Map<String, dynamic> tra050) {
+    if (tra050['cae_total'] != null) {
+      // Carbon in kgCO2e = CAE_total (kWh) × 0.252 (kgCO2e/kWh diesel factor)
+      final caeTotal = (tra050['cae_total'] as num).toDouble();
+      return caeTotal * 0.252;
+    }
+    return 0.0;
+  }
+  
+  /// Calculate carbon savings for TRA020 (French FRA020 formula)
+  /// AEE (kWh cumac) = k × Nb_véh × D × C
+  /// k = 0.075 (7.5% fuel saving), D = annual km, C = consumption kWh/km
+  double _calculateTRA020Carbon(Map<String, dynamic> tra020, String? tipo) {
+    // Get annual km from CAE calculation or use standard
+    double annualKm = 53508; // Default for trucks
+    if (tipo != null) {
+      final tipoLower = tipo.toLowerCase();
+      if (tipoLower.contains('furgon')) {
+        annualKm = 36400;
+      } else if (tipoLower.contains('autobus') || tipoLower.contains('bus')) {
+        annualKm = 65000;
+      } else if (tipoLower.contains('turismo')) {
+        annualKm = 13073;
+      }
+    }
+    
+    // Get consumption in kWh/km (diesel truck default: 3.15)
+    double consumptionKwh = 3.15;
+    if (tipo != null) {
+      final tipoLower = tipo.toLowerCase();
+      if (tipoLower.contains('furgon')) {
+        consumptionKwh = 2.20; // Van N1
+      } else if (tipoLower.contains('turismo')) {
+        consumptionKwh = 2.60; // Gasoline car M1
+      }
+    }
+    
+    // FRA020 formula: k × Nb_véh × D × C
+    const k = 0.075; // 7.5% efficiency coefficient
+    final aeeKwhCumac = k * 1 * annualKm * consumptionKwh;
+    
+    // Convert to annual kgCO2e (cumac = 7 years for trucks, so divide by 7)
+    final lifetime = 7.0;
+    final annualKwh = aeeKwhCumac / lifetime;
+    final annualCarbonKg = annualKwh * 0.252; // 0.252 kgCO2e/kWh for diesel
+    
+    return annualCarbonKg;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -707,6 +758,39 @@ class VehicleDetailScreen extends StatelessWidget {
                                           color: isTRA050 ? Colors.white : Colors.black,
                                         ),
                                       ),
+                                    ],
+                                    // Carbon calculation display
+                                    if (measureCode == 'TRA050' || measureCode == 'TRA020') ...[
+                                      const SizedBox(height: 8),
+                                      () {
+                                        double carbonKg = 0.0;
+                                        if (measureCode == 'TRA050') {
+                                          carbonKg = _calculateTRA050Carbon(measure);
+                                        } else if (measureCode == 'TRA020') {
+                                          carbonKg = _calculateTRA020Carbon(measure, tipo);
+                                        }
+                                        
+                                        return Row(
+                                          children: [
+                                            Icon(
+                                              Icons.eco,
+                                              size: 16,
+                                              color: isTRA050 ? Colors.white70 : Colors.green,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              measureCode == 'TRA050'
+                                                  ? '${_formatNumber(carbonKg)} kg CO₂ ahorrado (vida útil)'
+                                                  : '${_formatNumber(carbonKg)} kg CO₂/año ahorrado',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: isTRA050 ? Colors.white70 : Colors.green.shade800,
+                                                fontStyle: FontStyle.italic,
+                                              ),
+                                            ),
+                                          ],
+                                        );
+                                      }(),
                                     ],
                                   ],
                                 ),

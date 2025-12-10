@@ -149,22 +149,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
   
-  /// Calculate fleet totals
-  Map<String, int> _calculateFleetTotals() {
+  /// Calculate fleet totals including carbon savings
+  Map<String, dynamic> _calculateFleetTotals() {
     int totalMin = 0;
     int totalMax = 0;
     int eligibleVehicles = 0;
+    double totalCarbonKg = 0.0;
     
     for (var lead in _userLeads) {
       final caeResults = lead['cae_results'] as Map<String, dynamic>?;
+      final vehicleData = lead['vehicle_data'] as Map<String, dynamic>?;
+      final tipo = vehicleData?['tipo'] ?? '';
+      
       if (caeResults != null && caeResults.isNotEmpty) {
         bool hasEligible = false;
-        for (var measure in caeResults.values) {
+        for (var entry in caeResults.entries) {
+          final measure = entry.value;
           if (measure is Map && measure['eligible'] != false) {
             hasEligible = true;
             if (measure.containsKey('eur_anual_min')) {
               totalMin += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
               totalMax += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+            }
+            
+            // Calculate carbon for TRA050 and TRA020
+            if (entry.key == 'TRA050' && measure['cae_total'] != null) {
+              // TRA050: Total carbon over lifetime
+              final caeTotal = (measure['cae_total'] as num).toDouble();
+              totalCarbonKg += caeTotal * 0.252; // kgCO2e conversion
+            } else if (entry.key == 'TRA020') {
+              // TRA020: Annual carbon × 7 years lifetime
+              final annualKm = _getStandardKm(tipo);
+              final consumptionKwh = _getConsumptionKwh(tipo);
+              const k = 0.075;
+              final aeeKwhCumac = k * 1 * annualKm * consumptionKwh;
+              totalCarbonKg += (aeeKwhCumac / 7) * 0.252 * 7; // Total over lifetime
             }
           }
         }
@@ -177,7 +196,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'totalMax': totalMax,
       'eligibleVehicles': eligibleVehicles,
       'totalVehicles': _userLeads.length,
+      'totalCarbonKg': totalCarbonKg,
     };
+  }
+  
+  /// Get standard km/year based on vehicle type (ADEME 2025 standards)
+  double _getStandardKm(String? tipo) {
+    if (tipo == null) return 53508;
+    final tipoLower = tipo.toLowerCase();
+    if (tipoLower.contains('furgon')) return 36400;
+    if (tipoLower.contains('autobus') || tipoLower.contains('bus')) return 65000;
+    if (tipoLower.contains('turismo')) return 13073;
+    return 53508; // Default for camion N2/N3
+  }
+  
+  /// Get consumption in kWh/km based on vehicle type
+  double _getConsumptionKwh(String? tipo) {
+    if (tipo == null) return 3.15;
+    final tipoLower = tipo.toLowerCase();
+    if (tipoLower.contains('furgon')) return 2.20; // Van N1
+    if (tipoLower.contains('turismo')) return 2.60; // Gasoline car M1
+    return 3.15; // Default diesel truck N2/N3
   }
   
   /// Get vehicle icon based on tipo
@@ -537,20 +576,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
         backgroundColor: const Color(0xFF2C3E50),
         elevation: 0,
         toolbarHeight: 60,
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+        title: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.euro, size: 20, color: Colors.amber),
-            const SizedBox(width: 8),
-            Text(
-              '${formatter.format(totals['totalMin'])} - ${formatter.format(totals['totalMax'])}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.euro, size: 18, color: Colors.amber),
+                const SizedBox(width: 6),
+                Text(
+                  '${formatter.format(totals['totalMin'])} - ${formatter.format(totals['totalMax'])}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
             ),
+            if (totals['totalCarbonKg'] > 0) ...[
+              const SizedBox(height: 2),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.eco, size: 12, color: Colors.green),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${NumberFormat('#,###', 'es_ES').format((totals['totalCarbonKg'] as double).toInt())} kg CO₂',
+                    style: const TextStyle(
+                      color: Colors.green,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
         centerTitle: true,
@@ -624,6 +687,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       formatter.format((totals['totalMin']! + totals['totalMax']!) ~/ 2 ~/ (totals['totalVehicles'] ?? 1)),
                       Icons.insights,
                     ),
+                    if (totals['totalCarbonKg'] > 0) ...[
+                      const SizedBox(height: 16),
+                      _buildDrawerStat(
+                        'CO₂ Ahorrado Total',
+                        '${NumberFormat('#,###', 'es_ES').format((totals['totalCarbonKg'] as double).toInt())} kg',
+                        Icons.eco,
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     const Divider(color: Colors.white24),
                     const SizedBox(height: 16),
