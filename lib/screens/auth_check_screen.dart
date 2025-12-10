@@ -311,6 +311,9 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         debugPrint('\n🔍 MOBILE PRIORITY CHECK: Checking Firebase currentUser first...');
       }
       
+      // Add delay to ensure Firebase auth state is ready
+      await Future.delayed(const Duration(milliseconds: 1500));
+      
       try {
         final mobileBridge = GoogleAuthWebBridge();
         final currentUser = await mobileBridge.getCurrentUser();
