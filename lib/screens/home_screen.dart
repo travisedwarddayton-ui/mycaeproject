@@ -393,8 +393,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           print('✅ Popup authentication completed!');
           print('   User: ${userData['email']}');
           
-          // Wait for session to be saved to localStorage
-          await Future.delayed(const Duration(milliseconds: 1000));
+          // CRITICAL: Save user session to localStorage
+          // JavaScript only saves cae_session_token, but we need is_logged_in + user_session_data
+          await UserSessionService.saveUserSession(
+            uid: userData['uid'] ?? '',
+            email: userData['email'] ?? '',
+            name: userData['name'] ?? 'Google User',
+          );
+          print('✅ User session saved to localStorage');
+          
+          // Wait for session to be fully written
+          await Future.delayed(const Duration(milliseconds: 500));
           
           // Verify session was saved
           final isNowLoggedIn = await UserSessionService.isLoggedIn();
