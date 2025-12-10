@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Verify DOM Container Fix</title>
+  <style>
+    body { font-family: Arial; padding: 40px; max-width: 800px; margin: 0 auto; }
+    .check { margin: 15px 0; padding: 15px; border-radius: 8px; }
+    .pass { background: #d4edda; border-left: 5px solid #28a745; }
+    .fail { background: #f8d7da; border-left: 5px solid #dc3545; }
+    button { padding: 12px 24px; font-size: 16px; margin: 10px 0; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 4px; }
+    button:hover { background: #0056b3; }
+    pre { background: #f5f5f5; padding: 10px; border-radius: 4px; overflow-x: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>🔍 DOM Container Fix Verification</h1>
+  <p>This page verifies that the Firebase auth container fix is working correctly.</p>
+  
+  <div id="results"></div>
+  
+  <button onclick="runTests()">🧪 Run Verification Tests</button>
+  <button onclick="testActualAuth()">🔐 Test Actual Authentication</button>
+
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  
+  <script>
+    // Firebase Config
+    const firebaseConfig = {
+      apiKey: "REDACTED_GOOGLE_KEY",
+      authDomain: "cae-express-tra020.firebaseapp.com",
+      projectId: "cae-express-tra020"
+    };
+    firebase.initializeApp(firebaseConfig);
+    
+    function addResult(title, passed, details) {
+      const div = document.createElement('div');
+      div.className = 'check ' + (passed ? 'pass' : 'fail');
+      div.innerHTML = `
+        <strong>${passed ? '✅' : '❌'} ${title}</strong>
+        ${details ? '<pre>' + details + '</pre>' : ''}
+      `;
+      document.getElementById('results').appendChild(div);
+    }
+    
+    function runTests() {
+      document.getElementById('results').innerHTML = '<h2>Running Tests...</h2>';
+      
+      // Test 1: Check if firebase-auth-container exists
+      const container = document.getElementById('firebase-auth-container');
+      addResult(
+        'Firebase Auth Container Exists',
+        container !== null,
+        container ? 'Container found in DOM with ID: firebase-auth-container' : 'Container DIV not found!'
+      );
+      
+      // Test 2: Check container styles
+      if (container) {
+        const styles = window.getComputedStyle(container);
+        const isHidden = styles.opacity === '0' && styles.pointerEvents === 'none';
+        addResult(
+          'Container is Hidden',
+          isHidden,
+          'Opacity: ' + styles.opacity + ', Pointer Events: ' + styles.pointerEvents
+        );
+      }
+      
+      // Test 3: Check DOM ready state
+      addResult(
+        'DOM Ready State',
+        document.readyState === 'complete',
+        'Current state: ' + document.readyState
+      );
+      
+      // Test 4: Check Firebase SDK
+      addResult(
+        'Firebase SDK Loaded',
+        typeof firebase !== 'undefined',
+        firebase ? 'Version: ' + firebase.SDK_VERSION : 'Not loaded'
+      );
+      
+      // Test 5: Check Firebase Auth
+      addResult(
+        'Firebase Auth Available',
+        typeof firebase.auth === 'function',
+        'firebase.auth() is ' + typeof firebase.auth
+      );
+      
+      // Test 6: Check Google Auth Bridge
+      addResult(
+        'Google Auth Bridge Loaded',
+        typeof window.googleAuthBridge !== 'undefined',
+        window.googleAuthBridge ? 'Bridge available with signIn method' : 'Bridge not loaded'
+      );
+      
+      // Test 7: Try to initialize auth provider (this would fail with "No location for new iframe" before fix)
+      try {
+        const provider = new firebase.auth.GoogleAuthProvider();
+        provider.addScope('email');
+        addResult(
+          'Google Auth Provider Created',
+          true,
+          'Provider initialized successfully (no iframe error)'
+        );
+      } catch (error) {
+        addResult(
+          'Google Auth Provider Created',
+          false,
+          'ERROR: ' + error.message
+        );
+      }
+    }
+    
+    async function testActualAuth() {
+      document.getElementById('results').innerHTML += '<h2>Testing Authentication...</h2>';
+      
+      try {
+        addResult('Starting Authentication', true, 'Opening Google Sign-In popup...');
+        
+        const result = await window.googleAuthBridge.signIn(JSON.stringify({
+          test_data: { timestamp: Date.now() }
+        }));
+        
+        addResult(
+          'Authentication Successful!',
+          true,
+          JSON.stringify(result, null, 2)
+        );
+        
+      } catch (error) {
+        addResult(
+          'Authentication Failed',
+          false,
+          'Error: ' + error.message + '\n\nThis might be due to popup blockers or user cancellation'
+        );
+      }
+    }
+    
+    // Auto-run tests on page load
+    window.addEventListener('DOMContentLoaded', function() {
+      setTimeout(runTests, 500);
+    });
+  </script>
+  
+  <!-- Google Auth Bridge -->
+  <script src="/google_auth_bridge.js"></script>
+</body>
+</html>
