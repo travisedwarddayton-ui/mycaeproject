@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'dart:html' as html;
 import 'vehicle_detail_screen.dart';
 
 /// Dashboard showing user's vehicle fleet with CAE values
@@ -34,11 +36,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _error = null;
     });
     
+    // 🔥 NEW: Try to get email from session token if widget.userEmail is empty
+    String userEmail = widget.userEmail;
+    
+    if (userEmail.isEmpty) {
+      if (kDebugMode) {
+        debugPrint('⚠️ No email provided to Dashboard, checking session token...');
+      }
+      
+      // Try to get email from server session
+      final sessionToken = html.window.localStorage['cae_session_token'];
+      if (sessionToken != null && sessionToken.isNotEmpty) {
+        try {
+          final sessionResponse = await http.get(
+            Uri.parse('/api/auth/session'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $sessionToken',
+            },
+          );
+          
+          if (sessionResponse.statusCode == 200) {
+            final sessionData = json.decode(sessionResponse.body);
+            userEmail = sessionData['email'] ?? '';
+            
+            if (kDebugMode) {
+              debugPrint('✅ Got email from session token: $userEmail');
+            }
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('❌ Session token validation failed: $e');
+          }
+        }
+      }
+    }
+    
     // 🚨 MOBILE DEBUG: Show what email we're looking up
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('📡 DASHBOARD: Loading documents...\nEmail: ${widget.userEmail}\nEndpoint: /api/leads/user/${Uri.encodeComponent(widget.userEmail)}'),
+          content: Text('📡 DASHBOARD: Loading documents...\nEmail: $userEmail\nEndpoint: /api/leads/user/${Uri.encodeComponent(userEmail)}'),
           duration: const Duration(seconds: 4),
           backgroundColor: Colors.purple,
         ),
@@ -47,7 +85,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     
     try {
       final response = await http.get(
-        Uri.parse('/api/leads/user/${Uri.encodeComponent(widget.userEmail)}'),
+        Uri.parse('/api/leads/user/${Uri.encodeComponent(userEmail)}'),
         headers: {'Content-Type': 'application/json'},
       );
       

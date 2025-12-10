@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'dart:convert';
 import 'dart:html' as html;
+import 'package:http/http.dart' as http;
 import '../services/user_session_service.dart';
 import '../services/google_auth_web_bridge.dart';
 import '../services/firebase_service.dart';
@@ -404,7 +405,73 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         }
       }
       
-      // Check localStorage for existing user session
+      // 🔥 NEW: Check for server session token first
+      final sessionToken = html.window.localStorage['cae_session_token'];
+      
+      if (sessionToken != null && sessionToken.isNotEmpty) {
+        if (kDebugMode) {
+          debugPrint('🔑 Found session token in localStorage');
+          debugPrint('   Token: ${sessionToken.substring(0, 10)}...');
+          debugPrint('   Validating with server...');
+        }
+        
+        try {
+          final response = await http.get(
+            Uri.parse('/api/auth/session'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $sessionToken',
+            },
+          );
+          
+          if (response.statusCode == 200) {
+            final sessionData = jsonDecode(response.body);
+            final email = sessionData['email'] as String?;
+            
+            if (email != null && email.isNotEmpty) {
+              if (kDebugMode) {
+                debugPrint('✅ Session token valid!');
+                debugPrint('   Email from server: $email');
+                debugPrint('   🚀 Navigating to Dashboard...');
+              }
+              
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('✅ SESSION TOKEN VALID!\n\nEmail: $email\nNavigating to Dashboard...'),
+                    duration: const Duration(seconds: 3),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+                
+                await Future.delayed(const Duration(milliseconds: 1000));
+              }
+              
+              if (!mounted) return;
+              
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => DashboardScreen(userEmail: email),
+                ),
+              );
+              return;
+            }
+          } else {
+            if (kDebugMode) {
+              debugPrint('⚠️ Session token invalid or expired (${response.statusCode})');
+            }
+            // Clear invalid token
+            html.window.localStorage.remove('cae_session_token');
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('❌ Session validation error: $e');
+          }
+        }
+      }
+      
+      // Check localStorage for existing user session (fallback)
       final isLoggedIn = await UserSessionService.isLoggedIn();
       final userSession = await UserSessionService.getUserSession();
 

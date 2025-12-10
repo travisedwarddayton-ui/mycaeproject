@@ -427,23 +427,64 @@
                       google_profile: google_profile
                     };
                     
-                    console.log('✅ MOBILE: Returning user data to Flutter');
+                    console.log('✅ MOBILE: User data extracted from Firebase');
                     console.log('   Email:', userData.email);
                     console.log('   Name:', userData.name);
                     
-                    // 🚨 EXTREME MOBILE DEBUG: Alert when returning to Flutter
-                    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
-                      alert('📤 SENDING TO FLUTTER:\n\n' +
-                            'CREDENTIAL EMAIL: ' + userData.email + '\n' +
-                            'Name: ' + userData.name + '\n' +
-                            'UID: ' + userData.uid + '\n\n' +
-                            'Flutter will:\n' +
-                            '1. Save this email to localStorage\n' +
-                            '2. Navigate to Dashboard with this email\n' +
-                            '3. Load documents WHERE email = "' + userData.email + '"');
-                    }
+                    // 🔥 NEW: Create server-side session token
+                    console.log('🔄 Creating server-side session token...');
                     
-                    resolve(userData);
+                    fetch('/api/auth/google/callback', {
+                      method: 'POST',
+                      headers: {'Content-Type': 'application/json'},
+                      body: JSON.stringify({
+                        id_token: 'from_firebase',
+                        email: userData.email,
+                        name: userData.name,
+                        uid: userData.uid
+                      })
+                    })
+                    .then(response => response.json())
+                    .then(sessionData => {
+                      if (sessionData.success && sessionData.session_token) {
+                        console.log('✅ Server session created!');
+                        console.log('   Token:', sessionData.session_token.substring(0, 10) + '...');
+                        
+                        // Store session token in localStorage (survives page reloads)
+                        localStorage.setItem('cae_session_token', sessionData.session_token);
+                        console.log('✅ Session token saved to localStorage');
+                        
+                        // Add token to userData
+                        userData.session_token = sessionData.session_token;
+                        
+                        // 🚨 MOBILE DEBUG: Show success
+                        if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                          alert('✅ SERVER SESSION CREATED!\n\n' +
+                                'Email: ' + userData.email + '\n' +
+                                'Token: ' + sessionData.session_token.substring(0, 15) + '...\n\n' +
+                                'Session stored in Redis (30 days)\n' +
+                                'Token saved to localStorage\n\n' +
+                                'Navigating to Dashboard...');
+                        }
+                        
+                        resolve(userData);
+                      } else {
+                        console.error('❌ Server session creation failed');
+                        
+                        // Fallback: Return user data without token
+                        if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                          alert('⚠️ Server session failed\n\nUsing fallback: localStorage only');
+                        }
+                        
+                        resolve(userData);
+                      }
+                    })
+                    .catch(error => {
+                      console.error('❌ Session creation error:', error);
+                      
+                      // Fallback: Return user data without token
+                      resolve(userData);
+                    });
                   })
                   .catch(function(tokenError) {
                     console.error('❌ Token extraction failed:', tokenError);
