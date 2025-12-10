@@ -7,6 +7,7 @@ import 'screens/auth_check_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/processor_dashboard_screen.dart';
 import 'screens/processor_auth_screen.dart';
+import 'screens/route_handler_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,7 +75,7 @@ class MyApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const AuthCheckScreen(),
+      home: const RouteHandlerScreen(),
       // 🆕 Named routes for navigation
       routes: {
         '/home': (context) => const HomeScreen(),
