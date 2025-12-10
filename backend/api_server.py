@@ -952,26 +952,33 @@ def upload_pdf():
         pdf_bytes = pdf_file.read()
         
         # Extract data using Gemini
-        extracted_data = extractor.extract_from_bytes(pdf_bytes, pdf_file.filename)
+        # Note: extract_from_bytes returns extracted data
+        # CAE calculations are done client-side in Flutter
+        result = extractor.extract_from_pdf(pdf_bytes)
         
-        # Calculate CAE values
-        cae_results = calculator.calculate_all_measures(extracted_data)
+        # Check for extraction errors
+        if 'error' in result and result['error']:
+            return jsonify({
+                'success': False,
+                'error': result['error'],
+                'message': 'Failed to extract data from PDF'
+            }), 500
         
-        # Prepare lead data
+        # Prepare lead data (without CAE results - Flutter calculates them)
         lead_data = {
             'email': user_email,
             'filename': pdf_file.filename,
             'source': 'customer_dashboard',
             'status': 'pending',
-            'extracted_data': extracted_data,
-            'cae_results': cae_results,
-            'created_at': datetime.datetime.utcnow().isoformat()
+            'extracted_data': result,
+            'cae_results': {},  # Empty - Flutter will calculate on client side
+            'created_at': datetime.utcnow().isoformat()
         }
         
         # Save to database
         if DB_TYPE == 'mongodb':
-            result = leads_collection.insert_one(lead_data)
-            lead_id = str(result.inserted_id)
+            mongo_result = leads_collection.insert_one(lead_data)
+            lead_id = str(mongo_result.inserted_id)
         else:
             # In-memory fallback
             lead_data['id'] = str(len(IN_MEMORY_LEADS) + 1)
@@ -981,9 +988,9 @@ def upload_pdf():
         return jsonify({
             'success': True,
             'lead_id': lead_id,
-            'matricula': extracted_data.get('matricula', 'Unknown'),
-            'cae_results': cae_results,
-            'message': 'PDF processed successfully'
+            'matricula': result.get('matricula', 'Unknown'),
+            'extracted_data': result,
+            'message': 'PDF uploaded and extracted successfully'
         }), 200
         
     except Exception as e:
