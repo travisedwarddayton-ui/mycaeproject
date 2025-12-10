@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'screens/auth_check_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/processor_dashboard_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -76,6 +77,19 @@ class MyApp extends StatelessWidget {
       // 🆕 Named routes for navigation
       routes: {
         '/home': (context) => const HomeScreen(),
+        '/processor': (context) => const ProcessorDashboardScreen(),
+      },
+      // Handle unknown routes
+      onUnknownRoute: (settings) {
+        // Check if the path is /processor
+        if (settings.name == '/processor' || settings.name == '/#/processor') {
+          return MaterialPageRoute(
+            builder: (context) => const ProcessorDashboardScreen(),
+          );
+        }
+        return MaterialPageRoute(
+          builder: (context) => const AuthCheckScreen(),
+        );
       },
     );
   }

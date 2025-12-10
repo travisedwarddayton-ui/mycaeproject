@@ -897,6 +897,40 @@ def batch_extract():
     })
 
 
+# ==========================================
+# PROCESSOR DASHBOARD ENDPOINTS (GRECERT)
+# ==========================================
+
+@app.route('/api/processor/all-leads', methods=['GET'])
+def get_all_leads_processor():
+    """
+    Processor-facing endpoint to get ALL leads from database
+    For Grecert processor dashboard
+    """
+    try:
+        # Get all leads from MongoDB
+        leads_collection = db['leads']
+        all_leads = list(leads_collection.find())
+        
+        # Convert ObjectId to string
+        for lead in all_leads:
+            if '_id' in lead:
+                lead['id'] = str(lead['_id'])
+                del lead['_id']
+        
+        return jsonify({
+            'success': True,
+            'count': len(all_leads),
+            'leads': all_leads
+        })
+    except Exception as e:
+        logger.error(f"Error fetching all leads for processor: {e}")
+        return jsonify({
+            'success': False,
+            'error': str(e)
+        }), 500
+
+
 def main():
     """Start Flask server"""
     port = int(os.getenv('PORT', 5061))
@@ -930,3 +964,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
