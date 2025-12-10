@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Delete all records from @test.com users in MongoDB
+Delete all records from test email domains (@test.com, @example.com) in MongoDB
 """
 
 from pymongo import MongoClient
@@ -16,18 +16,21 @@ db = client[MONGODB_DB]
 leads_collection = db['leads']
 print(f"✅ Connected to database: {MONGODB_DB}")
 
-print("🔍 Searching for @test.com records...")
+print("🔍 Searching for test email records...")
 
-# Find all records with @test.com email
+# Find all records with test email domains
+test_domains = ["@test\\.com$", "@example\\.com$"]
+query = {"email": {"$regex": "|".join(test_domains)}}
+
 test_records = list(leads_collection.find(
-    {"email": {"$regex": "@test\\.com$"}},
+    query,
     {"_id": 1, "email": 1, "vehicle_data.matricula": 1}
 ))
 
-print(f"📊 Found {len(test_records)} records with @test.com email")
+print(f"📊 Found {len(test_records)} records with test email domains")
 
 if len(test_records) == 0:
-    print("✅ No @test.com records to delete")
+    print("✅ No test records to delete")
     exit(0)
 
 # Show what will be deleted
@@ -50,13 +53,13 @@ if confirm != 'DELETE':
 
 # Delete records
 print("\n🗑️  Deleting records...")
-result = leads_collection.delete_many({"email": {"$regex": "@test\\.com$"}})
+result = leads_collection.delete_many(query)
 
 print(f"\n✅ Deleted {result.deleted_count} records successfully!")
 
 # Verify deletion
-remaining = leads_collection.count_documents({"email": {"$regex": "@test\\.com$"}})
-print(f"📊 Remaining @test.com records: {remaining}")
+remaining = leads_collection.count_documents(query)
+print(f"📊 Remaining test email records: {remaining}")
 
 # Show total records after deletion
 total_after = leads_collection.count_documents({})
