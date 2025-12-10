@@ -27,38 +27,28 @@ if (typeof firebase === 'undefined') {
 
 window.googleAuthBridge = {
   /**
-   * Sign in with Google using Firebase REDIRECT (more reliable than popup)
-   * Uses redirect flow to avoid popup blockers and internal errors
-   * @param {string} stateData - Optional OAuth state parameter to preserve data during redirect
+   * Sign in with Google using Firebase POPUP (works on ALL browsers including privacy browsers)
+   * Uses popup flow to avoid redirect persistence issues on Brave/DuckDuckGo
+   * @param {string} stateData - Optional OAuth state parameter to preserve data during auth
    */
   signIn: function(stateData) {
-    console.log('🌐 Google Auth Bridge: Starting REDIRECT-based sign-in...');
-    console.log('   ✅ Using redirect to avoid popup blockers');
-    console.log('   ✅ Data will be preserved in sessionStorage during redirect');
+    console.log('🌐 Google Auth Bridge: Starting POPUP-based sign-in...');
+    console.log('   ✅ Using popup to work on privacy browsers (Brave, DuckDuckGo)');
+    console.log('   ✅ Avoids redirect persistence issues');
     
-    // 🔧 CRITICAL FIX: Save to BOTH sessionStorage AND localStorage
-    // sessionStorage might be cleared on cross-origin redirect
-    // localStorage persists across redirects and page reloads
+    // 🔧 Save state data to localStorage (persists during popup)
     if (stateData) {
       try {
-        // Generate unique key with timestamp to avoid conflicts
         const timestamp = Date.now();
         const uniqueKey = `cae_pending_auth_${timestamp}`;
         
-        sessionStorage.setItem('oauth_state_backup', stateData);
-        console.log('✅ State data saved to sessionStorage (length:', stateData.length, 'bytes)');
-        
-        // BACKUP: Also save to localStorage with unique key
         localStorage.setItem(uniqueKey, stateData);
-        localStorage.setItem('cae_pending_auth_key', uniqueKey);  // Store the key for retrieval
+        localStorage.setItem('cae_pending_auth_key', uniqueKey);
         localStorage.setItem('cae_pending_auth_timestamp', timestamp.toString());
-        console.log('✅ State data ALSO backed up to localStorage with key:', uniqueKey);
-        console.log('   This guarantees data survives cross-origin redirect!');
+        console.log('✅ State data saved to localStorage with key:', uniqueKey);
       } catch (e) {
         console.error('❌ Failed to save state:', e);
       }
-    } else {
-      console.warn('⚠️ No stateData provided - vehicle and CAE data may be lost during redirect!');
     }
     
     return new Promise((resolve, reject) => {
@@ -77,15 +67,71 @@ window.googleAuthBridge = {
         
         console.log('🔍 Calling firebase.auth().signInWithRedirect()...');
         console.log('   This will redirect to Google sign-in page');
-        console.log('   ✅ No popups = no popup blockers');
-        console.log('   ✅ Page will reload after sign-in');
+        console.log('   ✅ Opening popup for authentication');
         
-        // Use REDIRECT (no popup blockers, page will reload)
-        firebase.auth().signInWithRedirect(provider);
-        
-        // Note: This promise won't resolve here because page redirects
-        // The actual result is handled by getRedirectResult() on page load
-        console.log('✅ Redirect initiated... page will reload soon');
+        // Use POPUP (works on privacy browsers like Brave/DuckDuckGo)
+        firebase.auth().signInWithPopup(provider)
+          .then((result) => {
+            console.log('✅ Popup sign-in successful!');
+            console.log('   User:', result.user.email);
+            
+            // Extract user data immediately (no redirect, no data loss!)
+            const userData = {
+              uid: result.user.uid,
+              email: result.user.email,
+              name: result.user.displayName,
+              photoUrl: result.user.photoURL,
+              idToken: null,
+              state: stateData || null
+            };
+            
+            // Get ID token for backend auth
+            return result.user.getIdToken().then(idToken => {
+              userData.idToken = idToken;
+              console.log('✅ ID Token retrieved');
+              
+              // Create server session immediately
+              return fetch('/api/auth/google/callback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  uid: userData.uid,
+                  email: userData.email,
+                  name: userData.name,
+                  photoUrl: userData.photoUrl,
+                  idToken: userData.idToken,
+                  state: userData.state
+                })
+              }).then(response => response.json())
+                .then(session => {
+                  userData.sessionToken = session.session_token;
+                  localStorage.setItem('cae_session_token', session.session_token);
+                  console.log('✅ Server session created:', session.session_token.substring(0, 20) + '...');
+                  
+                  // Show success alert on mobile
+                  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+                    alert('✅ Authentication successful!\\n\\nEmail: ' + userData.email + '\\nToken: ' + userData.sessionToken.substring(0, 20) + '...');
+                  }
+                  
+                  resolve(userData);
+                })
+                .catch(err => {
+                  console.warn('⚠️ Server session failed, returning user data anyway:', err);
+                  resolve(userData);
+                });
+            });
+          })
+          .catch((error) => {
+            console.error('❌ Popup sign-in failed:', error);
+            console.error('   Error code:', error.code);
+            console.error('   Error message:', error.message);
+            
+            if (error.code === 'auth/popup-blocked') {
+              alert('❌ Popup blocked!\\n\\nPlease allow popups for this site and try again.');
+            }
+            
+            reject(error);
+          });
         
       } catch (error) {
         console.error('❌ Bridge error:', error);
