@@ -89,9 +89,30 @@
     console.log('Current URL:', window.location.href);
     console.log('Base URL:', window.location.origin);
     console.log('Path:', window.location.pathname);
+    console.log('Hash:', window.location.hash);
+    console.log('Search:', window.location.search);
+    console.log('Referrer:', document.referrer);
     console.log('Expected script URL:', window.location.origin + '/google_auth_bridge.js');
     console.log('User Agent:', navigator.userAgent);
     console.log('Is Mobile:', /iPhone|iPad|iPod|Android/i.test(navigator.userAgent));
+    console.log('localStorage keys:', Object.keys(localStorage));
+    console.log('sessionStorage keys:', Object.keys(sessionStorage));
+    console.log('cae_pending_auth_key:', localStorage.getItem('cae_pending_auth_key'));
+    console.log('cae_session_token:', localStorage.getItem('cae_session_token') ? 'EXISTS' : 'NULL');
+    
+    // 🚨 CRITICAL: Check Firebase auth IMMEDIATELY on page load
+    setTimeout(function() {
+      if (firebase && firebase.auth) {
+        const currentUser = firebase.auth().currentUser;
+        console.log('🔍 Firebase currentUser on page load:', currentUser ? currentUser.email : 'NULL');
+        
+        if (currentUser) {
+          alert('✅ FIREBASE USER EXISTS ON PAGE LOAD!\n\nEmail: ' + currentUser.email + '\n\nBut app is not detecting it!');
+        } else {
+          console.log('⚠️ Firebase currentUser is NULL - checking getRedirectResult...');
+        }
+      }
+    }, 1000);
     console.log('═══════════════════════════════════════════════════════════════');
   </script>
   
@@ -135,13 +156,33 @@
               }
             }
             
-            // Start Google Sign-In redirect
-            const provider = new firebase.auth.GoogleAuthProvider();
-            provider.addScope('profile');
-            provider.addScope('email');
+            // 🔥 MOBILE FIX: Use direct Google OAuth (bypass Firebase on mobile)
+            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
             
-            console.log('🚀 Redirecting to Google Sign-In...');
-            return firebase.auth().signInWithRedirect(provider);
+            if (isMobile) {
+              console.log('📱 MOBILE DETECTED - Using direct Google OAuth');
+              
+              // Direct Google OAuth URL (bypasses Firebase completely)
+              const googleAuthUrl = 'https://accounts.google.com/o/oauth2/v2/auth?' +
+                'client_id=1087616099176-4jkn55jtbqbtgcfhe5c7l8iu59cnk0ad.apps.googleusercontent.com&' +
+                'redirect_uri=' + encodeURIComponent(window.location.origin) + '&' +
+                'response_type=token id_token&' +
+                'scope=openid profile email&' +
+                'nonce=' + Math.random().toString(36) + '&' +
+                'state=mobile_direct_auth';
+              
+              console.log('🚀 Redirecting to:', googleAuthUrl);
+              window.location.href = googleAuthUrl;
+              return Promise.resolve();
+            } else {
+              // Desktop: Use Firebase redirect (works fine)
+              const provider = new firebase.auth.GoogleAuthProvider();
+              provider.addScope('profile');
+              provider.addScope('email');
+              
+              console.log('🚀 Redirecting to Google Sign-In (Firebase)...');
+              return firebase.auth().signInWithRedirect(provider);
+            }
           },
           
           checkRedirectResult: function() {
