@@ -1,127 +1,138 @@
 #!/usr/bin/env python3
 """
-Proxy server that serves Flutter web app and forwards API requests to backend
-Port 5060: Flutter web app + API proxy
-Port 5061: Backend API server
+Proxy Server for Flutter Web App
+Serves static files from build/web and proxies API requests to backend on port 5061
 """
-
 import http.server
 import socketserver
 import urllib.request
 import urllib.error
 import json
-import os
+from pathlib import Path
+
+PORT = 5060
+BACKEND_PORT = 5061
+STATIC_DIR = Path(__file__).parent / "build" / "web"
 
 class ProxyHandler(http.server.SimpleHTTPRequestHandler):
-    def do_GET(self):
-        if self.path.startswith('/api/'):
-            self.proxy_to_backend()
-        else:
-            super().do_GET()
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(STATIC_DIR), **kwargs)
     
-    def do_POST(self):
-        if self.path.startswith('/api/'):
-            self.proxy_to_backend()
-        else:
-            self.send_error(404)
-    
-    def do_PUT(self):
-        if self.path.startswith('/api/'):
-            self.proxy_to_backend()
-        else:
-            self.send_error(404)
-    
-    def do_OPTIONS(self):
-        # Handle CORS preflight
-        self.send_response(200)
+    def end_headers(self):
+        # CORS headers for cross-origin requests
         self.send_header('Access-Control-Allow-Origin', '*')
         self.send_header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+        self.send_header('X-Frame-Options', 'ALLOWALL')
+        self.send_header('Content-Security-Policy', 'frame-ancestors *')
+        super().end_headers()
+    
+    def do_OPTIONS(self):
+        self.send_response(200)
         self.end_headers()
     
-    def proxy_to_backend(self):
-        """Forward API requests to backend on port 5061"""
+    def do_GET(self):
+        # Proxy API requests to backend
+        if self.path.startswith('/api/'):
+            self.proxy_request('GET')
+        else:
+            # Serve static files
+            super().do_GET()
+    
+    def do_POST(self):
+        # Proxy API requests to backend
+        if self.path.startswith('/api/'):
+            self.proxy_request('POST')
+        else:
+            self.send_response(404)
+            self.end_headers()
+    
+    def do_PUT(self):
+        # Proxy API requests to backend
+        if self.path.startswith('/api/'):
+            self.proxy_request('PUT')
+        else:
+            self.send_response(404)
+            self.end_headers()
+    
+    def do_DELETE(self):
+        # Proxy API requests to backend
+        if self.path.startswith('/api/'):
+            self.proxy_request('DELETE')
+        else:
+            self.send_response(404)
+            self.end_headers()
+    
+    def proxy_request(self, method):
+        """Proxy request to backend API server"""
         try:
             # Build backend URL
-            backend_url = f'http://localhost:5061{self.path}'
+            backend_url = f'http://localhost:{BACKEND_PORT}{self.path}'
             
-            # Get request body for POST/PUT
-            content_length = self.headers.get('Content-Length')
-            body = None
-            if content_length:
-                body = self.rfile.read(int(content_length))
+            # Read request body for POST/PUT
+            content_length = int(self.headers.get('Content-Length', 0))
+            body = self.rfile.read(content_length) if content_length > 0 else None
             
             # Create request
             headers = {
                 'Content-Type': self.headers.get('Content-Type', 'application/json'),
-                'Authorization': self.headers.get('Authorization', '')
+                'Authorization': self.headers.get('Authorization', ''),
             }
             
             req = urllib.request.Request(
                 backend_url,
                 data=body,
-                headers={k: v for k, v in headers.items() if v},
-                method=self.command
+                headers=headers,
+                method=method
             )
             
             # Forward request to backend
-            with urllib.request.urlopen(req, timeout=10) as response:
+            with urllib.request.urlopen(req, timeout=30) as response:
                 # Send response
                 self.send_response(response.status)
                 
-                # Copy headers
+                # Forward response headers
                 for header, value in response.headers.items():
-                    if header.lower() not in ['transfer-encoding', 'connection']:
+                    if header.lower() not in ['server', 'date', 'content-length']:
                         self.send_header(header, value)
                 
-                # Add CORS headers
-                self.send_header('Access-Control-Allow-Origin', '*')
+                # Read response body
+                response_body = response.read()
+                self.send_header('Content-Length', len(response_body))
                 self.end_headers()
                 
-                # Copy body
-                self.wfile.write(response.read())
-        
+                # Write response body
+                self.wfile.write(response_body)
+                
         except urllib.error.HTTPError as e:
-            # Forward error response
+            # Forward HTTP errors
             self.send_response(e.code)
             self.send_header('Content-Type', 'application/json')
-            self.send_header('Access-Control-Allow-Origin', '*')
+            error_body = e.read()
+            self.send_header('Content-Length', len(error_body))
             self.end_headers()
-            self.wfile.write(e.read())
-        
+            self.wfile.write(error_body)
+            
         except Exception as e:
-            # Server error
+            # Internal server error
+            print(f"❌ Proxy error: {e}")
             self.send_response(500)
             self.send_header('Content-Type', 'application/json')
-            self.send_header('Access-Control-Allow-Origin', '*')
+            error_msg = json.dumps({'error': 'Proxy error', 'details': str(e)}).encode()
+            self.send_header('Content-Length', len(error_msg))
             self.end_headers()
-            error_response = json.dumps({
-                'error': 'Proxy error',
-                'message': str(e)
-            }).encode()
-            self.wfile.write(error_response)
+            self.wfile.write(error_msg)
     
-    def end_headers(self):
-        # Add CORS headers to all responses
-        if not self.path.startswith('/api/'):
-            self.send_header('Access-Control-Allow-Origin', '*')
-        super().end_headers()
-
-def main():
-    PORT = 5060
-    WEB_DIR = os.path.join(os.path.dirname(__file__), 'build', 'web')
-    
-    os.chdir(WEB_DIR)
-    
-    with socketserver.TCPServer(("0.0.0.0", PORT), ProxyHandler) as httpd:
-        print("=" * 80)
-        print("🚀 CAE CHECKER - PROXY SERVER")
-        print("=" * 80)
-        print(f"📍 Flutter Web App: http://0.0.0.0:{PORT}")
-        print(f"🔄 Proxying /api/* to: http://localhost:5061/api/*")
-        print("=" * 80)
-        print()
-        httpd.serve_forever()
+    def log_message(self, format, *args):
+        """Custom logging"""
+        if self.path.startswith('/api/'):
+            print(f"🔄 API: {args[0]} → Backend:{BACKEND_PORT}")
+        # Suppress static file logs for cleaner output
 
 if __name__ == '__main__':
-    main()
+    with socketserver.TCPServer(('0.0.0.0', PORT), ProxyHandler) as httpd:
+        print(f"🚀 Proxy server running on port {PORT}")
+        print(f"   📁 Static files: {STATIC_DIR}")
+        print(f"   🔄 API proxy: localhost:{BACKEND_PORT}")
+        print(f"   ✅ Ready to serve requests!")
+        httpd.serve_forever()
