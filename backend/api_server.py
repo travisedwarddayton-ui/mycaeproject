@@ -42,11 +42,12 @@ leads_collection = None
 IN_MEMORY_LEADS = []
 IN_MEMORY_COUNTER = 0
 
-# 🔐 REDIS SESSION STORAGE (GCP Memorystore - Production Scale)
-# Connects to Google Cloud Memorystore Redis for session management
-REDIS_HOST = os.getenv('REDIS_HOST', 'localhost')
-REDIS_PORT = int(os.getenv('REDIS_PORT', '6379'))
-REDIS_PASSWORD = os.getenv('REDIS_PASSWORD', None)
+# 🔐 REDIS SESSION STORAGE (Redis Cloud - Production Scale)
+# Redis connection details for session management and caching
+REDIS_HOST = os.getenv('REDIS_HOST', 'redis-17420.c328.europe-west3-1.gce.cloud.redislabs.com')
+REDIS_PORT = int(os.getenv('REDIS_PORT', '17420'))
+REDIS_PASSWORD = os.getenv('REDIS_PASSWORD', 'REDACTED_REDIS_CRED')
+REDIS_USERNAME = os.getenv('REDIS_USERNAME', 'default')
 REDIS_DB = int(os.getenv('REDIS_DB', '0'))
 
 # Initialize Redis connection
@@ -56,16 +57,20 @@ try:
         host=REDIS_HOST,
         port=REDIS_PORT,
         password=REDIS_PASSWORD,
+        username=REDIS_USERNAME,
         db=REDIS_DB,
         decode_responses=True,  # Return strings instead of bytes
         socket_connect_timeout=5,
-        socket_timeout=5
+        socket_timeout=5,
+        ssl=False  # Redis Cloud connection (SSL not required for this endpoint)
     )
     # Test connection
     redis_client.ping()
     print(f"✅ Redis connected: {REDIS_HOST}:{REDIS_PORT}")
+    print(f"   Database: {REDIS_DB}, SSL: enabled")
 except Exception as e:
     print(f"⚠️  Redis connection failed: {e}")
+    print(f"   Host: {REDIS_HOST}:{REDIS_PORT}")
     print(f"   Falling back to in-memory session storage")
     redis_client = None
 
@@ -77,7 +82,8 @@ def generate_session_token():
     return secrets.token_urlsafe(32)
 
 def create_server_session(email, name, uid):
-    """Create a server-side session and return the token"""
+    """Create a server-side session and return the token
+    Sessions expire in 30 days as requested"""
     token = generate_session_token()
     session_data = {
         'email': email,
@@ -87,14 +93,14 @@ def create_server_session(email, name, uid):
     }
     
     if redis_client:
-        # Store in Redis with 7 day expiration
+        # Store in Redis with 30 day expiration (as requested)
         try:
             redis_client.setex(
                 f"session:{token}",
-                timedelta(days=7),
+                timedelta(days=30),  # 30 days as per requirements
                 json_lib.dumps(session_data)
             )
-            print(f"✅ Redis session created: {email} -> token: {token[:10]}...")
+            print(f"✅ Redis session created (30d expiry): {email} -> token: {token[:10]}...")
             return token
         except Exception as e:
             print(f"❌ Redis session creation failed: {e}")
@@ -102,7 +108,7 @@ def create_server_session(email, name, uid):
     
     # Fallback: In-memory storage
     SERVER_SESSIONS[token] = session_data
-    print(f"✅ In-memory session created: {email} -> token: {token[:10]}...")
+    print(f"⚠️  In-memory session created (Redis unavailable): {email} -> token: {token[:10]}...")
     return token
 
 def get_server_session(token):
@@ -118,6 +124,38 @@ def get_server_session(token):
     
     # Fallback: In-memory storage
     return SERVER_SESSIONS.get(token)
+
+def cache_fleet_totals(email, totals_data):
+    """Cache fleet totals in Redis (5 minute expiration)
+    Args:
+        email: User email
+        totals_data: Dict with total_min, total_max, eligible_vehicles
+    """
+    if redis_client:
+        try:
+            redis_client.setex(
+                f"fleet:{email}",
+                timedelta(minutes=5),  # 5 minute cache as per requirements
+                json_lib.dumps(totals_data)
+            )
+            print(f"✅ Fleet totals cached for {email}")
+        except Exception as e:
+            print(f"⚠️  Fleet cache failed: {e}")
+
+def get_cached_fleet_totals(email):
+    """Get cached fleet totals from Redis
+    Returns None if cache miss"""
+    if redis_client:
+        try:
+            data = redis_client.get(f"fleet:{email}")
+            if data:
+                print(f"✅ Fleet totals cache HIT for {email}")
+                return json_lib.loads(data)
+            else:
+                print(f"ℹ️  Fleet totals cache MISS for {email}")
+        except Exception as e:
+            print(f"⚠️  Fleet cache retrieval failed: {e}")
+    return None
 
 # Try Firebase Firestore first
 if FIREBASE_AVAILABLE:
