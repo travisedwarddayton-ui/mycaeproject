@@ -842,6 +842,68 @@ def get_user_leads(email):
         }), 500
 
 
+@app.route('/api/processor/all-leads', methods=['GET'])
+def get_all_leads_processor():
+    """
+    Get ALL leads from database (no user filtering)
+    For Grecert processor dashboard
+    """
+    try:
+        leads = []
+        
+        if DB_TYPE == 'memory':
+            # Return all in-memory leads
+            leads = [lead.copy() for lead in IN_MEMORY_LEADS]
+            leads.sort(key=lambda x: x.get('created_at', ''), reverse=True)
+            
+        elif DB_TYPE == 'firestore' and firestore_db is not None:
+            # Get all leads from Firestore
+            docs = firestore_db.collection('leads').stream()
+            for doc in docs:
+                lead_data = doc.to_dict()
+                lead_data['id'] = doc.id
+                if 'created_at' in lead_data and hasattr(lead_data['created_at'], 'isoformat'):
+                    lead_data['created_at'] = lead_data['created_at'].isoformat()
+                if 'updated_at' in lead_data and hasattr(lead_data['updated_at'], 'isoformat'):
+                    lead_data['updated_at'] = lead_data['updated_at'].isoformat()
+                leads.append(lead_data)
+                
+        elif DB_TYPE == 'mongodb' and leads_collection is not None:
+            # Get all leads from MongoDB
+            all_leads = list(leads_collection.find().sort('created_at', -1))
+            
+            # Convert ObjectId to string
+            for lead in all_leads:
+                if '_id' in lead:
+                    lead['id'] = str(lead['_id'])
+                    del lead['_id']
+                if 'created_at' in lead and hasattr(lead['created_at'], 'isoformat'):
+                    lead['created_at'] = lead['created_at'].isoformat()
+                if 'updated_at' in lead and hasattr(lead['updated_at'], 'isoformat'):
+                    lead['updated_at'] = lead['updated_at'].isoformat()
+            
+            leads = all_leads
+        
+        print(f"✅ Processor: Retrieved {len(leads)} total leads from {DB_TYPE}")
+        
+        return jsonify({
+            'success': True,
+            'count': len(leads),
+            'leads': leads,
+            'database': DB_TYPE
+        })
+        
+    except Exception as e:
+        print(f"❌ Error retrieving all leads for processor: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'success': False,
+            'error': str(e),
+            'leads': []
+        }), 500
+
+
 @app.route('/api/batch-extract', methods=['POST'])
 def batch_extract():
     """
@@ -895,40 +957,6 @@ def batch_extract():
         'failed': sum(1 for r in results if not r['success']),
         'results': results
     })
-
-
-# ==========================================
-# PROCESSOR DASHBOARD ENDPOINTS (GRECERT)
-# ==========================================
-
-@app.route('/api/processor/all-leads', methods=['GET'])
-def get_all_leads_processor():
-    """
-    Processor-facing endpoint to get ALL leads from database
-    For Grecert processor dashboard
-    """
-    try:
-        # Get all leads from MongoDB
-        leads_collection = db['leads']
-        all_leads = list(leads_collection.find())
-        
-        # Convert ObjectId to string
-        for lead in all_leads:
-            if '_id' in lead:
-                lead['id'] = str(lead['_id'])
-                del lead['_id']
-        
-        return jsonify({
-            'success': True,
-            'count': len(all_leads),
-            'leads': all_leads
-        })
-    except Exception as e:
-        logger.error(f"Error fetching all leads for processor: {e}")
-        return jsonify({
-            'success': False,
-            'error': str(e)
-        }), 500
 
 
 def main():
