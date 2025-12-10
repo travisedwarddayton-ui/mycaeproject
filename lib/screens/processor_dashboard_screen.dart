@@ -106,8 +106,8 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
     // Generate CSV content
     final StringBuffer csv = StringBuffer();
     
-    // CSV Headers matching the provided table
-    csv.writeln('Matricu,Fecha penúlti,Lectura ki ´,Fecha últi,Lectura ki,Días entr,km ITVs,km 1 año,km int,km nac,Comentarios');
+    // CSV Headers matching current table structure
+    csv.writeln('Matrícula,Tipo Vehículo,Fecha Matriculación,km Estándar/Año,Usuario,Email,TRA050,TRA020,TRA010,Estado,Fecha Creación');
     
     // CSV Data rows
     for (var lead in _leads) {
@@ -115,22 +115,33 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
       final caeResults = lead['cae_results'] ?? {};
       
       final matricula = vehicleData['matricula'] ?? '';
+      final tipo = vehicleData['tipo'] ?? '';
       final fechaMatriculacion = vehicleData['fecha_matriculacion'] ?? '';
+      final nombre = lead['name'] ?? '';
+      final email = lead['email'] ?? '';
+      final status = lead['status'] ?? 'new';
+      final createdAt = lead['created_at'] ?? '';
       
-      // Extract km data from TRA050 if available
-      String kmReal = 'N/A';
-      String penultimaItv = '';
-      String ultimaItv = '';
-      String diasEntreItvs = '';
-      String kmItvs = '';
-      String km1Ano = '';
+      // Extract km standard and eligibility
+      String kmStandardYear = 'N/A';
+      String tra050 = 'NO';
+      String tra020 = 'NO';
+      String tra010 = 'NO';
       
       if (caeResults['TRA050'] != null) {
-        final tra050 = caeResults['TRA050'];
-        kmReal = tra050['standard_km_year']?.toString() ?? 'N/A';
+        kmStandardYear = caeResults['TRA050']['standard_km_year']?.toString() ?? 'N/A';
+        tra050 = caeResults['TRA050']['eligible'] == true ? 'SI' : 'NO';
       }
       
-      csv.writeln('$matricula,$penultimaItv,$kmReal,$ultimaItv,$kmReal,$diasEntreItvs,$kmItvs,$km1Ano,0,$kmReal,');
+      if (caeResults['TRA020'] != null) {
+        tra020 = caeResults['TRA020']['eligible'] == true ? 'SI' : 'NO';
+      }
+      
+      if (caeResults['TRA010'] != null) {
+        tra010 = caeResults['TRA010']['eligible'] == true ? 'SI' : 'NO';
+      }
+      
+      csv.writeln('$matricula,$tipo,${_formatDate(fechaMatriculacion)},$kmStandardYear,$nombre,$email,$tra050,$tra020,$tra010,$status,${_formatDateTime(createdAt)}');
     }
     
     // Create blob and download
@@ -282,50 +293,61 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
                               child: DataTable(
                                 headingRowColor: MaterialStateProperty.all(Colors.grey.shade200),
                                 columns: const [
-                                  DataColumn(label: Text('Matricu', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('Fecha penúlti', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('Lectura ki ´', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('Fecha últi', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('Lectura ki', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('Días entr', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('km ITVs', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('km 1 año', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('km int', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('km nac', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  DataColumn(label: Text('Comentarios', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('Matrícula', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('Tipo Vehículo', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('Fecha Matriculación', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('km Estándar/Año', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('Usuario', style: TextStyle(fontWeight: FontWeight.bold))),
                                   DataColumn(label: Text('Email', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('TRA050', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('TRA020', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('TRA010', style: TextStyle(fontWeight: FontWeight.bold))),
                                   DataColumn(label: Text('Estado', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  DataColumn(label: Text('Fecha Creación', style: TextStyle(fontWeight: FontWeight.bold))),
                                 ],
                                 rows: _filteredLeads.map((lead) {
                                   final vehicleData = lead['vehicle_data'] ?? {};
                                   final caeResults = lead['cae_results'] ?? {};
                                   
                                   final matricula = vehicleData['matricula'] ?? 'N/A';
+                                  final tipo = vehicleData['tipo'] ?? 'N/A';
                                   final fechaMatriculacion = vehicleData['fecha_matriculacion'] ?? '';
+                                  final nombre = lead['name'] ?? '';
                                   final email = lead['email'] ?? '';
                                   final status = lead['status'] ?? 'new';
+                                  final createdAt = lead['created_at'] ?? '';
                                   
-                                  // Extract km data from TRA050 if available
-                                  String kmReal = 'N/A';
+                                  // Extract km standard per year from TRA050
+                                  String kmStandardYear = 'N/A';
+                                  String tra050Status = '❌';
+                                  String tra020Status = '❌';
+                                  String tra010Status = '❌';
+                                  
                                   if (caeResults['TRA050'] != null) {
                                     final tra050 = caeResults['TRA050'];
-                                    kmReal = _formatNumber(tra050['standard_km_year']);
+                                    kmStandardYear = _formatNumber(tra050['standard_km_year']);
+                                    tra050Status = tra050['eligible'] == true ? '✅' : '❌';
+                                  }
+                                  
+                                  if (caeResults['TRA020'] != null) {
+                                    tra020Status = caeResults['TRA020']['eligible'] == true ? '✅' : '❌';
+                                  }
+                                  
+                                  if (caeResults['TRA010'] != null) {
+                                    tra010Status = caeResults['TRA010']['eligible'] == true ? '✅' : '❌';
                                   }
                                   
                                   return DataRow(
                                     cells: [
                                       DataCell(Text(matricula, style: const TextStyle(fontWeight: FontWeight.w600))),
-                                      DataCell(Text('-')), // Fecha penúlti (not available)
-                                      DataCell(Text(kmReal)), // Lectura ki ´
-                                      DataCell(Text(_formatDate(fechaMatriculacion))), // Fecha últi
-                                      DataCell(Text(kmReal)), // Lectura ki
-                                      DataCell(Text('-')), // Días entr (not available)
-                                      DataCell(Text('-')), // km ITVs (not available)
-                                      DataCell(Text(kmReal)), // km 1 año
-                                      DataCell(Text('0')), // km int
-                                      DataCell(Text(kmReal)), // km nac
-                                      DataCell(Text('')), // Comentarios
-                                      DataCell(Text(email)),
+                                      DataCell(Text(tipo)),
+                                      DataCell(Text(_formatDate(fechaMatriculacion))),
+                                      DataCell(Text(kmStandardYear)),
+                                      DataCell(Text(nombre)),
+                                      DataCell(Text(email, style: const TextStyle(fontSize: 11))),
+                                      DataCell(Text(tra050Status, style: const TextStyle(fontSize: 16))),
+                                      DataCell(Text(tra020Status, style: const TextStyle(fontSize: 16))),
+                                      DataCell(Text(tra010Status, style: const TextStyle(fontSize: 16))),
                                       DataCell(
                                         Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -344,6 +366,7 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
                                           ),
                                         ),
                                       ),
+                                      DataCell(Text(_formatDateTime(createdAt), style: const TextStyle(fontSize: 11))),
                                     ],
                                   );
                                 }).toList(),
@@ -409,6 +432,16 @@ class _ProcessorDashboardScreenState extends State<ProcessorDashboardScreen> {
       return date;
     } catch (e) {
       return date;
+    }
+  }
+
+  String _formatDateTime(String dateTime) {
+    if (dateTime.isEmpty) return '-';
+    try {
+      final dt = DateTime.parse(dateTime);
+      return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year}';
+    } catch (e) {
+      return dateTime;
     }
   }
 
