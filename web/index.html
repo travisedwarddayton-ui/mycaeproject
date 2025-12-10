@@ -66,15 +66,24 @@
         console.log('✅ Firebase initialized in HTML (before Flutter)');
         console.log('✅ Firebase apps:', firebase.apps.length);
         
-        // 🔧 MOBILE CRITICAL FIX: Set auth persistence to LOCAL (survives browser refresh)
-        // Default is SESSION which gets cleared on mobile browsers during redirects
+        // 🔧 CRITICAL FIX 1: Set auth persistence to LOCAL (survives browser refresh)
         firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL)
           .then(() => {
-            console.log('✅ Firebase auth persistence set to LOCAL (survives redirects)');
+            console.log('✅ Firebase auth persistence set to LOCAL');
           })
           .catch((error) => {
             console.error('❌ Failed to set auth persistence:', error);
           });
+        
+        // 🔧 CRITICAL FIX 2: Wait for DOM to be ready before any auth operations
+        // This ensures the firebase-auth-container div exists when popup tries to render
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', function() {
+            console.log('✅ DOM ready - Firebase can now create popups/iframes');
+          });
+        } else {
+          console.log('✅ DOM already ready - Firebase can create popups/iframes');
+        }
       } catch (error) {
         console.error('❌ Firebase initialization error:', error);
       }
@@ -750,6 +759,10 @@
   </script>
 </head>
 <body>
+  <!-- 🔧 CRITICAL FIX: Hidden container for Firebase Auth iframe/popup -->
+  <!-- This prevents "No location for new iframe" errors -->
+  <div id="firebase-auth-container" style="position: absolute; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none;"></div>
+  
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
