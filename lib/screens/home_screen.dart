@@ -384,17 +384,94 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           'cae_results': null,
         });
         
-        print('🌐 Calling signInWithGoogle (redirect-based)...');
-        // This will redirect to Google - page will reload
-        await bridge.signInWithGoogle(stateData: stateData);
+        print('🌐 Calling signInWithGoogle (popup-based)...');
         
-        // Note: Code after this won't execute because of redirect
-        // AuthCheckScreen will handle the return from Google
+        try {
+          // Call popup authentication
+          final userData = await bridge.signInWithGoogle(stateData: stateData);
+          
+          print('✅ Popup authentication completed!');
+          print('   User: ${userData['email']}');
+          
+          // Wait for session to be saved to localStorage
+          await Future.delayed(const Duration(milliseconds: 1000));
+          
+          // Verify session was saved
+          final isNowLoggedIn = await UserSessionService.isLoggedIn();
+          final newUserSession = await UserSessionService.getUserSession();
+          
+          if (isNowLoggedIn && newUserSession != null && newUserSession['email'] != null) {
+            print('✅ Session verified after popup authentication');
+            
+            if (mounted) {
+              // Navigate to Dashboard
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => DashboardScreen(
+                    userEmail: newUserSession['email'] as String,
+                  ),
+                ),
+              );
+            }
+          } else {
+            print('⚠️ Session not found after popup - retrying...');
+            // Retry session check
+            await Future.delayed(const Duration(milliseconds: 1500));
+            
+            final retryLoggedIn = await UserSessionService.isLoggedIn();
+            final retrySession = await UserSessionService.getUserSession();
+            
+            if (retryLoggedIn && retrySession != null && retrySession['email'] != null) {
+              print('✅ Session found on retry');
+              
+              if (mounted) {
+                Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => DashboardScreen(
+                      userEmail: retrySession['email'] as String,
+                    ),
+                  ),
+                );
+              }
+            } else {
+              print('❌ Session still not found - showing error');
+              if (mounted) {
+                setState(() {
+                  _isProcessing = false;
+                });
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Error: Session not created. Please try again.'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            }
+          }
+        } catch (authError) {
+          print('❌ Popup authentication error: $authError');
+          if (mounted) {
+            setState(() {
+              _isProcessing = false;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Authentication failed: $authError'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        }
         
       } else {
         // Fallback for non-web platforms
         print('⚠️ Direct Google Sign-In only supported on web');
         if (mounted) {
+          setState(() {
+            _isProcessing = false;
+          });
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Google Sign-In solo disponible en web'),
