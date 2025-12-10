@@ -24,6 +24,7 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   List<Map<String, dynamic>> _userLeads = [];
   bool _isLoading = true;
+  bool _isUploading = false;  // 🆕 PHASE 1: Upload state guard
   String? _error;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   
@@ -271,6 +272,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   
   /// Upload new PDF from dashboard
   Future<void> _uploadNewPDF() async {
+    // 🚨 PHASE 1: Prevent duplicate uploads
+    if (_isUploading) {
+      if (kDebugMode) {
+        debugPrint('⚠️ Upload already in progress, ignoring duplicate request');
+      }
+      return;
+    }
+    
     try {
       // Pick PDF file
       final result = await FilePicker.platform.pickFiles(
@@ -294,6 +303,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
           );
         }
         return;
+      }
+      
+      // 🔒 PHASE 1: Lock upload state
+      setState(() {
+        _isUploading = true;
+      });
+      
+      if (kDebugMode) {
+        debugPrint('🚀 Upload started: ${file.name}');
       }
       
       // Show upload dialog
@@ -320,8 +338,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       
       // Use the SAME working processor as HomeScreen
+      if (kDebugMode) {
+        debugPrint('📄 Processing PDF: ${file.name}');
+      }
+      
       final processor = ITVProcessorService(clients: const []);
       final record = await processor.processPDF(file.bytes!, file.name);
+      
+      if (kDebugMode) {
+        debugPrint('✅ PDF processing complete: ${record != null ? "SUCCESS" : "FAILED"}');
+      }
       
       // Close upload dialog
       if (mounted) {
@@ -347,6 +373,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
         
         if (saveResponse.statusCode == 201) {
+          if (kDebugMode) {
+            debugPrint('✅ Upload complete: Document saved successfully');
+          }
+          
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
@@ -364,6 +394,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         throw Exception('PDF processing failed');
       }
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint('❌ Upload failed: $e');
+      }
+      
       // Close dialog if open
       if (mounted && Navigator.canPop(context)) {
         Navigator.pop(context);
@@ -377,6 +411,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
             duration: const Duration(seconds: 4),
           ),
         );
+      }
+    } finally {
+      // 🔓 PHASE 1: Always unlock upload state (success or failure)
+      if (mounted) {
+        setState(() {
+          _isUploading = false;
+        });
+      }
+      
+      if (kDebugMode) {
+        debugPrint('🔓 Upload state unlocked, ready for next upload');
       }
     }
   }
@@ -918,19 +963,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       // 🆕 NATIVE APP: Floating Action Button for adding documents
       floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: const Color(0xFF5A8B7F),
-        icon: const Icon(Icons.upload_file, size: 24),
-        label: const Text(
-          'Subir PDF',
-          style: TextStyle(
+        backgroundColor: _isUploading 
+            ? Colors.grey  // 🔒 Disabled during upload
+            : const Color(0xFF5A8B7F),  // ✅ Enabled when ready
+        icon: _isUploading
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : const Icon(Icons.upload_file, size: 24),
+        label: Text(
+          _isUploading ? 'Procesando...' : 'Subir PDF',
+          style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
         ),
-        onPressed: () async {
-          // Upload PDF directly from dashboard
-          await _uploadNewPDF();
-        },
+        onPressed: _isUploading 
+            ? null  // 🚨 Disable button during upload
+            : () async {
+                // Upload PDF directly from dashboard
+                await _uploadNewPDF();
+              },
       ),
       // 🆕 NATIVE APP: Collapsible drawer instead of footer
       endDrawer: Drawer(
