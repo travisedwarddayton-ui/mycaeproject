@@ -30,8 +30,12 @@ class GeminiPDFExtractor:
             )
         
         genai.configure(api_key=self.api_key)
-        # Use gemini-2.5-flash (latest stable) for best performance and rate limits
-        self.model = genai.GenerativeModel('gemini-2.5-flash')
+        # Use gemini-2.5-pro for better accuracy with large/complex PDFs
+        # Pro model handles larger documents better and drops fewer fields
+        # Can be overridden with GEMINI_MODEL environment variable
+        model_name = os.getenv('GEMINI_MODEL', 'gemini-2.5-pro')
+        self.model = genai.GenerativeModel(model_name)
+        print(f"✅ Using Gemini model: {model_name}")
     
     def extract_from_pdf(self, pdf_path_or_bytes) -> Dict[str, Any]:
         """
