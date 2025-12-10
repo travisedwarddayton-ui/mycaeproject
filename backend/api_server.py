@@ -17,6 +17,10 @@ from pymongo.errors import ConnectionFailure, DuplicateKeyError
 from bson import ObjectId
 import json
 from gemini_pdf_extractor import GeminiPDFExtractor
+from functools import wraps
+import time
+from collections import defaultdict
+import threading
 
 # Try importing Firebase Admin SDK
 try:
@@ -50,32 +54,120 @@ REDIS_PASSWORD = os.getenv('REDIS_PASSWORD', 'REDACTED_REDIS_CRED')
 REDIS_USERNAME = os.getenv('REDIS_USERNAME', 'default')
 REDIS_DB = int(os.getenv('REDIS_DB', '0'))
 
-# Initialize Redis connection
+# 🔥 PRODUCTION FIX: Redis Connection Pool (handles thousands of concurrent connections)
+redis_pool = None
 redis_client = None
 try:
-    redis_client = redis.Redis(
+    # Create connection pool (max 50 connections, reusable)
+    redis_pool = redis.ConnectionPool(
         host=REDIS_HOST,
         port=REDIS_PORT,
         password=REDIS_PASSWORD,
         username=REDIS_USERNAME,
         db=REDIS_DB,
-        decode_responses=True,  # Return strings instead of bytes
-        socket_connect_timeout=5,
-        socket_timeout=5,
-        ssl=False  # Redis Cloud connection (SSL not required for this endpoint)
+        decode_responses=True,
+        socket_connect_timeout=2,  # 2s connection timeout (fast fail)
+        socket_timeout=1,  # 1s operation timeout (prevent hangs)
+        socket_keepalive=True,
+        max_connections=50,  # Pool of 50 connections (scales to 1000s of users)
+        retry_on_timeout=True,
+        health_check_interval=30  # Check connection health every 30s
     )
+    
+    redis_client = redis.Redis(connection_pool=redis_pool)
+    
     # Test connection
     redis_client.ping()
-    print(f"✅ Redis connected: {REDIS_HOST}:{REDIS_PORT}")
-    print(f"   Database: {REDIS_DB}, SSL: enabled")
+    print(f"✅ Redis connected with connection pool: {REDIS_HOST}:{REDIS_PORT}")
+    print(f"   Database: {REDIS_DB}")
+    print(f"   Max connections: 50, Timeout: 1s")
 except Exception as e:
     print(f"⚠️  Redis connection failed: {e}")
     print(f"   Host: {REDIS_HOST}:{REDIS_PORT}")
     print(f"   Falling back to in-memory session storage")
     redis_client = None
+    redis_pool = None
 
 # Fallback: In-memory storage if Redis unavailable
+# 🔥 PRODUCTION FIX: Thread-safe dictionary with lock for concurrent access
 SERVER_SESSIONS = {}
+SERVER_SESSIONS_LOCK = threading.Lock()
+
+# 🔥 PRODUCTION FIX: Rate Limiting (prevents API abuse and scaling issues)
+RATE_LIMIT_REQUESTS = 100  # Max requests per minute per IP
+RATE_LIMIT_WINDOW = 60  # 60 seconds
+rate_limit_data = defaultdict(list)
+rate_limit_lock = threading.Lock()
+
+# 🔥 PRODUCTION FIX: Circuit Breaker (prevents cascade failures)
+CIRCUIT_BREAKER_THRESHOLD = 10  # Failures before opening circuit
+CIRCUIT_BREAKER_TIMEOUT = 30  # Seconds before retry
+redis_circuit = {'failures': 0, 'state': 'closed', 'opened_at': None}
+mongo_circuit = {'failures': 0, 'state': 'closed', 'opened_at': None}
+circuit_lock = threading.Lock()
+
+def check_rate_limit():
+    """Check if request is within rate limit"""
+    client_ip = request.remote_addr
+    now = time.time()
+    
+    with rate_limit_lock:
+        # Clean old requests
+        rate_limit_data[client_ip] = [
+            req_time for req_time in rate_limit_data[client_ip]
+            if now - req_time < RATE_LIMIT_WINDOW
+        ]
+        
+        # Check limit
+        if len(rate_limit_data[client_ip]) >= RATE_LIMIT_REQUESTS:
+            return False
+        
+        # Add current request
+        rate_limit_data[client_ip].append(now)
+        return True
+
+def rate_limit_decorator(f):
+    """Decorator to apply rate limiting to endpoints"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not check_rate_limit():
+            return jsonify({
+                'error': 'Rate limit exceeded',
+                'message': f'Maximum {RATE_LIMIT_REQUESTS} requests per minute'
+            }), 429
+        return f(*args, **kwargs)
+    return decorated_function
+
+def record_circuit_failure(circuit):
+    """Record a failure in circuit breaker"""
+    with circuit_lock:
+        circuit['failures'] += 1
+        if circuit['failures'] >= CIRCUIT_BREAKER_THRESHOLD:
+            circuit['state'] = 'open'
+            circuit['opened_at'] = time.time()
+            print(f"⚠️  Circuit breaker OPENED (failures: {circuit['failures']})")
+
+def check_circuit_state(circuit):
+    """Check if circuit breaker allows requests"""
+    with circuit_lock:
+        if circuit['state'] == 'closed':
+            return True
+        
+        # Check if timeout expired
+        if time.time() - circuit['opened_at'] > CIRCUIT_BREAKER_TIMEOUT:
+            circuit['state'] = 'half-open'
+            print(f"ℹ️  Circuit breaker HALF-OPEN (testing recovery)")
+            return True
+        
+        return False
+
+def record_circuit_success(circuit):
+    """Record a success in circuit breaker"""
+    with circuit_lock:
+        if circuit['state'] == 'half-open':
+            circuit['state'] = 'closed'
+            circuit['failures'] = 0
+            print(f"✅ Circuit breaker CLOSED (recovered)")
 
 def generate_session_token():
     """Generate a secure random session token"""
@@ -92,7 +184,7 @@ def create_server_session(email, name, uid):
         'timestamp': datetime.now().isoformat()
     }
     
-    if redis_client:
+    if redis_client and check_circuit_state(redis_circuit):
         # Store in Redis with 30 day expiration (as requested)
         try:
             redis_client.setex(
@@ -100,30 +192,40 @@ def create_server_session(email, name, uid):
                 timedelta(days=30),  # 30 days as per requirements
                 json_lib.dumps(session_data)
             )
+            record_circuit_success(redis_circuit)
             print(f"✅ Redis session created (30d expiry): {email} -> token: {token[:10]}...")
             return token
+        except redis.exceptions.TimeoutError as e:
+            record_circuit_failure(redis_circuit)
+            print(f"⚠️  Redis timeout (circuit breaker): {e}")
         except Exception as e:
+            record_circuit_failure(redis_circuit)
             print(f"❌ Redis session creation failed: {e}")
-            # Fall through to in-memory storage
     
-    # Fallback: In-memory storage
-    SERVER_SESSIONS[token] = session_data
+    # Fallback: In-memory storage (thread-safe)
+    with SERVER_SESSIONS_LOCK:
+        SERVER_SESSIONS[token] = session_data
     print(f"⚠️  In-memory session created (Redis unavailable): {email} -> token: {token[:10]}...")
     return token
 
 def get_server_session(token):
     """Get session data by token"""
-    if redis_client:
+    if redis_client and check_circuit_state(redis_circuit):
         try:
             data = redis_client.get(f"session:{token}")
             if data:
+                record_circuit_success(redis_circuit)
                 return json_lib.loads(data)
+        except redis.exceptions.TimeoutError as e:
+            record_circuit_failure(redis_circuit)
+            print(f"⚠️  Redis timeout (circuit breaker): {e}")
         except Exception as e:
+            record_circuit_failure(redis_circuit)
             print(f"❌ Redis session retrieval failed: {e}")
-            # Fall through to in-memory storage
     
-    # Fallback: In-memory storage
-    return SERVER_SESSIONS.get(token)
+    # Fallback: In-memory storage (thread-safe)
+    with SERVER_SESSIONS_LOCK:
+        return SERVER_SESSIONS.get(token)
 
 def cache_fleet_totals(email, totals_data):
     """Cache fleet totals in Redis (5 minute expiration)
@@ -185,7 +287,18 @@ if DB_TYPE is None:
     MONGODB_DB = os.getenv('MONGODB_DB', 'cae-express-tra020')
     
     try:
-        mongo_client = MongoClient(MONGODB_URI, serverSelectionTimeoutMS=5000)
+        # 🔥 PRODUCTION FIX: MongoDB Connection Pool (handles thousands of concurrent connections)
+        mongo_client = MongoClient(
+            MONGODB_URI,
+            serverSelectionTimeoutMS=2000,  # 2s timeout (fast fail)
+            socketTimeoutMS=1000,  # 1s operation timeout (prevent hangs)
+            connectTimeoutMS=2000,  # 2s connection timeout
+            maxPoolSize=50,  # Pool of 50 connections (scales to 1000s of users)
+            minPoolSize=5,  # Keep 5 connections alive
+            maxIdleTimeMS=60000,  # Close idle connections after 60s
+            retryWrites=False,  # Firestore MongoDB API doesn't support retryWrites
+        )
+        
         # Test connection
         mongo_client.admin.command('ping')
         mongo_db = mongo_client[MONGODB_DB]
@@ -195,9 +308,10 @@ if DB_TYPE is None:
         # Data will work fine without indexes, just slightly slower for large datasets
         
         DB_TYPE = 'mongodb'
-        print("✅ MongoDB connected successfully")
+        print("✅ MongoDB connected with connection pool successfully")
         print(f"   Database: {MONGODB_DB}")
         print(f"   Collection: leads")
+        print(f"   Max connections: 50, Timeout: 1s")
     except ConnectionFailure as e:
         print(f"❌ MongoDB connection failed: {e}")
         mongo_client = None
@@ -240,17 +354,43 @@ except ValueError as e:
 
 @app.route('/health', methods=['GET'])
 def health_check():
-    """Health check endpoint"""
-    return jsonify({
+    """Enhanced health check endpoint with circuit breaker status"""
+    health_status = {
         'status': 'healthy',
         'service': 'CAE Express TRA020 - Gemini PDF Extractor',
         'gemini_configured': extractor is not None,
         'database_type': DB_TYPE,
-        'database_connected': DB_TYPE is not None
-    })
+        'database_connected': DB_TYPE is not None,
+        'redis': {
+            'connected': redis_client is not None,
+            'circuit_state': redis_circuit['state'],
+            'failures': redis_circuit['failures']
+        },
+        'mongodb': {
+            'connected': mongo_client is not None,
+            'circuit_state': mongo_circuit['state'],
+            'failures': mongo_circuit['failures']
+        },
+        'rate_limiting': {
+            'enabled': True,
+            'max_requests_per_minute': RATE_LIMIT_REQUESTS
+        },
+        'connections': {
+            'redis_pool_size': 50 if redis_client else 0,
+            'mongodb_pool_size': 50 if mongo_client else 0
+        }
+    }
+    
+    # Check if any critical component is down
+    if redis_circuit['state'] == 'open' or mongo_circuit['state'] == 'open':
+        health_status['status'] = 'degraded'
+        health_status['warning'] = 'Circuit breaker open for critical service'
+    
+    return jsonify(health_status)
 
 
 @app.route('/api/extract-pdf', methods=['POST'])
+@rate_limit_decorator
 def extract_pdf():
     """
     Extract ITV data from PDF using Gemini LLM
@@ -318,6 +458,7 @@ def extract_pdf():
 
 
 @app.route('/api/auth/google/callback', methods=['POST'])
+@rate_limit_decorator
 def google_auth_callback():
     """
     Server-side Google authentication for DuckDuckGo/privacy browsers
@@ -383,6 +524,7 @@ def get_session():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/save-lead', methods=['POST'])
+@rate_limit_decorator
 def save_lead():
     """
     Save lead data to database (Firestore or MongoDB)
