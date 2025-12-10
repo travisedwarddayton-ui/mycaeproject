@@ -474,9 +474,30 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
         }
       }
       
-      // Check localStorage for existing user session (fallback)
-      final isLoggedIn = await UserSessionService.isLoggedIn();
-      final userSession = await UserSessionService.getUserSession();
+      // 🔧 MOBILE FIX: Retry localStorage check (session might be writing)
+      // After popup closes, JavaScript needs time to save session to localStorage
+      var isLoggedIn = await UserSessionService.isLoggedIn();
+      var userSession = await UserSessionService.getUserSession();
+      
+      // Retry up to 3 times with delays if not logged in
+      if (!isLoggedIn) {
+        for (int attempt = 1; attempt <= 3; attempt++) {
+          if (kDebugMode) {
+            debugPrint('⏳ Retry $attempt/3: Waiting for session to be saved...');
+          }
+          await Future.delayed(Duration(milliseconds: 500 * attempt));
+          
+          isLoggedIn = await UserSessionService.isLoggedIn();
+          userSession = await UserSessionService.getUserSession();
+          
+          if (isLoggedIn) {
+            if (kDebugMode) {
+              debugPrint('✅ Session found on retry $attempt!');
+            }
+            break;
+          }
+        }
+      }
 
       if (kDebugMode) {
         debugPrint('   isLoggedIn: $isLoggedIn');

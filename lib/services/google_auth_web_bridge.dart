@@ -87,12 +87,23 @@ class GoogleAuthWebBridge {
             'photoUrl': jsObject['photoUrl']?.toString() ?? '',
           };
           
+          // CRITICAL: Extract session token if available
+          try {
+            if (jsObject['sessionToken'] != null) {
+              userData['sessionToken'] = jsObject['sessionToken'].toString();
+              print('   ✅ Session Token: ${userData['sessionToken']?.substring(0, 20)}...');
+            }
+          } catch (_) {}
+          
           print('   User UID: ${userData['uid']}');
           print('   User Email: ${userData['email']}');
           print('   User Name: ${userData['name']}');
           print('   ✅ Returning to Dart code (widget data still in memory)');
           
-          completer.complete(userData);
+          // MOBILE FIX: Add small delay to ensure localStorage is written
+          Future.delayed(Duration(milliseconds: 500), () {
+            completer.complete(userData);
+          });
         } catch (e) {
           print('❌ Error extracting user data: $e');
           completer.completeError(Exception('Failed to extract user data'));
