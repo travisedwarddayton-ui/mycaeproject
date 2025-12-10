@@ -115,218 +115,36 @@ class GeminiPDFExtractor:
             return self._empty_result(error=str(e))
     
     def _build_extraction_prompt(self) -> str:
-        """Build generalized prompt for ALL DGT PDF formats"""
-        return """
-Eres un experto en análisis de documentos DGT (Dirección General de Tráfico) españoles.
+        """Build extraction prompt for DGT/ITV documents"""
+        return """Eres un experto en análisis de documentos de la Dirección General de Tráfico (DGT) española. Tu tarea es extraer información estructurada de un informe DGT/ITV.
 
-Tu tarea: extraer datos de vehículos de CUALQUIER tipo de documento DGT/ITV en formato JSON estructurado.
-
-**TIPOS DE DOCUMENTOS SOPORTADOS:**
-- Informes de ITV completos (con secciones detalladas)
-- Tablas resumen de ITV (con columnas: Matrícula, Fecha penúltima, Lectura km, etc.)
-- Informes de historial de vehículo DGT
-- Cualquier documento que contenga datos de inspecciones técnicas
-
-**ESQUEMA JSON DE SALIDA:**
-```json
+ESQUEMA JSON REQUERIDO (exacto, sin campos extra):
 {
   "matricula": "string",
-  "bastidor": "string|null",
-  
-  "titular_actual": "string|null",
-  "cif_nif_titular": "string|null",
-  "cotitulares": [],
-  
-  "renting": false,
-  "arrendatario": "string|null",
-  "periodo_arrendamiento_inicio": "DD/MM/YYYY|null",
-  "periodo_arrendamiento_fin": "DD/MM/YYYY|null",
-  
-  "tipo_vehiculo": "string|null",
-  "servicio": "string|null",
-  "marca": "string|null",
-  "modelo": "string|null",
-  "fecha_matriculacion": "DD/MM/YYYY|null",
-  "masa_maxima_autorizada_kg": number|null,
-  
-  "asegurado": true|false|null,
-  "aseguradora": "string|null",
-  
-  "historial_titulares": [
-    {
-      "fecha_inicio": "DD/MM/YYYY",
-      "fecha_fin": "DD/MM/YYYY|null",
-      "tipo": "Empresa|Particular",
-      "titular": "string|null"
-    }
-  ],
-  
-  "bajas_post_2023": [
-    {
-      "fecha_inicio": "DD/MM/YYYY",
-      "fecha_fin": "DD/MM/YYYY|actual|null"
-    }
-  ],
-  
-  "inspecciones_tecnicas": [
-    {
-      "fecha_itv": "DD/MM/YYYY",
-      "fecha_caducidad": "DD/MM/YYYY|null",
-      "resultado": "string",
-      "kilometros": number,
-      "estacion": "string|null"
-    }
-  ],
-  
-  "lecturas_cuentakilometros_ordenadas_desc": [
-    {
-      "fecha": "DD/MM/YYYY",
-      "km": number,
-      "responsable": "string"
-    }
-  ]
+  "bastidor": "string",
+  "titular_actual": { "nombre": "string", "nif_cif": "string", "direccion": "string" },
+  "renting": { "es_renting": "boolean", "arrendador": "string o null", "arrendatario": "string o null" },
+  "datos_vehiculo": { "tipo_vehiculo": "string", "marca": "string", "modelo": "string", "fecha_matriculacion": "string (YYYY-MM-DD)", "masa_maxima_autorizada_kg": "number o null" },
+  "seguro": { "compania": "string", "numero_poliza": "string", "fecha_efecto": "string (YYYY-MM-DD)" },
+  "historial_titulares": [ { "nombre": "string", "fecha_inicio": "string (YYYY-MM-DD)", "fecha_fin": "string (YYYY-MM-DD) o null" } ],
+  "bajas_post_2023": [ { "fecha": "string (YYYY-MM-DD)", "tipo": "string", "motivo": "string" } ],
+  "inspecciones_tecnicas": [ { "fecha": "string (YYYY-MM-DD)", "kilometros": "number o null", "resultado": "string", "fecha_limite": "string (YYYY-MM-DD) o null", "defectos": ["string"] o [] } ],
+  "lecturas_cuentakilometros": [ { "fecha": "string (YYYY-MM-DD)", "kilometros": "number", "origen": "string" } ]
 }
-```
 
-**INSTRUCCIONES DE EXTRACCIÓN:**
+REGLAS CRÍTICAS (OBLIGATORIAS):
+1. MATRÍCULA siempre en mayúsculas (ej: "8115MMH")
+2. BASTIDOR = VIN completo de 17 caracteres
+3. RENTING: si aparece "Renting: Sí" o "Alquiler sin conductor" → es_renting = true
+4. Busca historial de titulares en TODAS las páginas (incluso sin cabecera)
+5. Si dice cualquier variante de "sin histórico de kilometraje" → lecturas_cuentakilometros = []
+6. Defectos: incluye código + gravedad (ej: "10.03 GRAVE")
+7. Fechas: SIEMPRE YYYY-MM-DD
+8. Km: número entero sin puntos ni espacios
+9. Arrays vacíos = [] nunca null
+10. Si no existe el campo → null (excepto arrays)
 
-1. **Matrícula**: Busca en cualquier columna/campo que contenga "Matrícula", "Matricu", o códigos como "9887HPL", "0128KGB"
-
-2. **Bastidor/VIN**: Número de chasis del vehículo (ej: "ZGA7B2T0000004071")
-
-3. **Titular Actual y CIF/NIF**:
-   - `titular_actual`: Busca en "Titular", "Filiación", "DATOS DEL TITULAR", "Propietario"
-   - `cif_nif_titular`: Formato letra + 8 dígitos (ej: B12345678)
-   - `cotitulares`: Array de cotitulares si existen (vacío [] si no hay)
-
-4. **Renting**:
-   - `renting`: Boolean true/false (no strings)
-   - `arrendatario`: Nombre de la empresa/persona que tiene el vehículo en renting
-   - `periodo_arrendamiento_inicio` y `periodo_arrendamiento_fin`: Fechas en formato DD/MM/YYYY
-   - Si no hay renting: renting=false, arrendatario=null, periodos=null
-
-5. **Datos del Vehículo**:
-   - `tipo_vehiculo`: "AUTOBUS", "TURISMO", "FURGONETA", etc.
-   - `servicio`: "PUBL-SIN ESPECIFICAR", "PRIVADO", etc.
-   - `marca` y `modelo`: Marca y modelo del vehículo
-   - `fecha_matriculacion`: Primera fecha de matriculación (DD/MM/YYYY)
-   - `masa_maxima_autorizada_kg`: MMA en kilogramos (número entero)
-
-6. **Seguro**:
-   - `asegurado`: Boolean true/false según si tiene seguro vigente
-   - `aseguradora`: Nombre de la compañía aseguradora
-
-7. **Historial de Titulares**:
-   - Array ordenado de MÁS RECIENTE a MÁS ANTIGUO
-   - Cada entrada: fecha_inicio, fecha_fin (null si es actual), tipo ("Empresa"/"Particular"), titular
-   - Si no existe historial, devuelve array vacío []
-
-8. **Bajas Post-2023**:
-   - Solo incluir bajas/cancelaciones desde 01/01/2023 en adelante
-   - fecha_inicio, fecha_fin ("actual" si sigue de baja, null si no está claro)
-   - Si no hay bajas post-2023, devuelve array vacío []
-
-9. **Inspecciones Técnicas** (CRÍTICO):
-   - Array ordenado de MÁS RECIENTE a MÁS ANTIGUA
-   - **SOLO incluir inspecciones ITV reales (NO la fecha de matriculación)**
-   - Cada inspección debe tener:
-     * `fecha_itv`: Fecha de la inspección (DD/MM/YYYY)
-     * `fecha_caducidad`: Fecha de caducidad de la ITV (DD/MM/YYYY o null)
-     * `resultado`: "FAVORABLE", "FAVORABLE CON", "DESFAVORABLE", "NEGATIVA"
-     * `kilometros`: Número entero sin separadores (REQUERIDO - si no hay km, NO incluyas la inspección)
-     * `estacion`: Código de la estación ITV (ej: "15013")
-   
-   - **IMPORTANTE**: 
-     * NO incluir la fecha de matriculación como inspección ITV
-     * Si una entrada no tiene kilómetros registrados, NO la incluyas
-     * Solo inspecciones ITV reales con resultado y kilómetros válidos
-   
-   - **Tabla resumen**: Si ves columnas como "Fecha penúltima", "Lectura km penúltima", "Fecha última", "Lectura km última":
-     * Crea DOS registros por fila (penúltima y última)
-
-10. **Lecturas Cuentakilómetros**:
-    - Array ordenado de MÁS RECIENTE a MÁS ANTIGUO
-    - Cada entrada: fecha, km, responsable
-    - Responsable: "Estación ITV - [código]", "Taller", "Titular", etc.
-    - Debe coincidir con las inspecciones técnicas
-
-**REGLAS DE NORMALIZACIÓN:**
-- Fechas siempre en formato: DD/MM/YYYY
-- Kilómetros siempre como números enteros: 806278 (no "806.278" ni "806,278")
-- Booleanos: true/false (no "Sí"/"No" ni strings)
-- Resultado de ITV: "FAVORABLE", "FAVORABLE CON", "DESFAVORABLE", "NEGATIVA"
-- Si un campo no existe, usa `null` (no inventes datos)
-- Arrays vacíos cuando no hay datos: []
-
-**EJEMPLO DE TABLA RESUMEN:**
-Si ves una tabla con estas columnas:
-```
-Matrícula | Fecha penúltima | Lectura km penúltima | Fecha última | Lectura km última
-0128KGB   | 11/12/2023     | 573.881             | 02/12/2024   | 615.070
-```
-
-Genera este JSON:
-```json
-{
-  "matricula": "0128KGB",
-  "bastidor": null,
-  
-  "titular_actual": null,
-  "cif_nif_titular": null,
-  "cotitulares": [],
-  
-  "renting": false,
-  "arrendatario": null,
-  "periodo_arrendamiento_inicio": null,
-  "periodo_arrendamiento_fin": null,
-  
-  "tipo_vehiculo": null,
-  "servicio": null,
-  "marca": null,
-  "modelo": null,
-  "fecha_matriculacion": null,
-  "masa_maxima_autorizada_kg": null,
-  
-  "asegurado": null,
-  "aseguradora": null,
-  
-  "historial_titulares": [],
-  "bajas_post_2023": [],
-  
-  "inspecciones_tecnicas": [
-    {
-      "fecha_itv": "02/12/2024",
-      "fecha_caducidad": null,
-      "resultado": "FAVORABLE",
-      "kilometros": 615070,
-      "estacion": null
-    },
-    {
-      "fecha_itv": "11/12/2023",
-      "fecha_caducidad": null,
-      "resultado": "FAVORABLE",
-      "kilometros": 573881,
-      "estacion": null
-    }
-  ],
-  
-  "lecturas_cuentakilometros_ordenadas_desc": [
-    {
-      "fecha": "02/12/2024",
-      "km": 615070,
-      "responsable": "Estación ITV - Desconocida"
-    },
-    {
-      "fecha": "11/12/2023",
-      "km": 573881,
-      "responsable": "Estación ITV - Desconocida"
-    }
-  ]
-}
-```
-
-**AHORA EXTRAE LOS DATOS DEL DOCUMENTO PROPORCIONADO:**
-"""
+Devuelve SOLO el JSON válido."""
     
     def _normalize_extracted_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Normalize and validate extracted data"""
@@ -336,17 +154,17 @@ Genera este JSON:
         if 'inspecciones_tecnicas' in data and data['inspecciones_tecnicas']:
             try:
                 data['inspecciones_tecnicas'].sort(
-                    key=lambda x: datetime.strptime(x['fecha_itv'], '%d/%m/%Y'),
+                    key=lambda x: datetime.strptime(x['fecha'], '%Y-%m-%d'),
                     reverse=True
                 )
             except:
                 pass  # Keep original order if date parsing fails
         
         # Ensure lecturas_cuentakilometros is sorted newest first
-        if 'lecturas_cuentakilometros_ordenadas_desc' in data and data['lecturas_cuentakilometros_ordenadas_desc']:
+        if 'lecturas_cuentakilometros' in data and data['lecturas_cuentakilometros']:
             try:
-                data['lecturas_cuentakilometros_ordenadas_desc'].sort(
-                    key=lambda x: datetime.strptime(x['fecha'], '%d/%m/%Y'),
+                data['lecturas_cuentakilometros'].sort(
+                    key=lambda x: datetime.strptime(x['fecha'], '%Y-%m-%d'),
                     reverse=True
                 )
             except:
@@ -356,7 +174,7 @@ Genera este JSON:
         if 'historial_titulares' in data and data['historial_titulares']:
             try:
                 data['historial_titulares'].sort(
-                    key=lambda x: datetime.strptime(x['fecha_inicio'], '%d/%m/%Y'),
+                    key=lambda x: datetime.strptime(x['fecha_inicio'], '%Y-%m-%d'),
                     reverse=True
                 )
             except:
@@ -366,25 +184,20 @@ Genera este JSON:
         required_fields = {
             'matricula': None,
             'bastidor': None,
-            'titular_actual': None,
-            'cif_nif_titular': None,
-            'cotitulares': [],
-            'renting': False,
-            'arrendatario': None,
-            'periodo_arrendamiento_inicio': None,
-            'periodo_arrendamiento_fin': None,
-            'tipo_vehiculo': None,
-            'servicio': None,
-            'marca': None,
-            'modelo': None,
-            'fecha_matriculacion': None,
-            'masa_maxima_autorizada_kg': None,
-            'asegurado': None,
-            'aseguradora': None,
+            'titular_actual': {'nombre': None, 'nif_cif': None, 'direccion': None},
+            'renting': {'es_renting': False, 'arrendador': None, 'arrendatario': None},
+            'datos_vehiculo': {
+                'tipo_vehiculo': None,
+                'marca': None,
+                'modelo': None,
+                'fecha_matriculacion': None,
+                'masa_maxima_autorizada_kg': None
+            },
+            'seguro': {'compania': None, 'numero_poliza': None, 'fecha_efecto': None},
             'historial_titulares': [],
             'bajas_post_2023': [],
             'inspecciones_tecnicas': [],
-            'lecturas_cuentakilometros_ordenadas_desc': []
+            'lecturas_cuentakilometros': []
         }
         
         for field, default in required_fields.items():
@@ -398,25 +211,20 @@ Genera este JSON:
         return {
             'matricula': None,
             'bastidor': None,
-            'titular_actual': None,
-            'cif_nif_titular': None,
-            'cotitulares': [],
-            'renting': False,
-            'arrendatario': None,
-            'periodo_arrendamiento_inicio': None,
-            'periodo_arrendamiento_fin': None,
-            'tipo_vehiculo': None,
-            'servicio': None,
-            'marca': None,
-            'modelo': None,
-            'fecha_matriculacion': None,
-            'masa_maxima_autorizada_kg': None,
-            'asegurado': None,
-            'aseguradora': None,
+            'titular_actual': {'nombre': None, 'nif_cif': None, 'direccion': None},
+            'renting': {'es_renting': False, 'arrendador': None, 'arrendatario': None},
+            'datos_vehiculo': {
+                'tipo_vehiculo': None,
+                'marca': None,
+                'modelo': None,
+                'fecha_matriculacion': None,
+                'masa_maxima_autorizada_kg': None
+            },
+            'seguro': {'compania': None, 'numero_poliza': None, 'fecha_efecto': None},
             'historial_titulares': [],
             'bajas_post_2023': [],
             'inspecciones_tecnicas': [],
-            'lecturas_cuentakilometros_ordenadas_desc': [],
+            'lecturas_cuentakilometros': [],
             'error': error
         }
 
