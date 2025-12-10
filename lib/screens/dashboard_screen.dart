@@ -30,9 +30,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _loadUserLeads();
+    
+    // 🚨 SAFETY: Force stop loading after 15 seconds max (prevent infinite loading)
+    Future.delayed(const Duration(seconds: 15), () {
+      if (mounted && _isLoading) {
+        if (kDebugMode) {
+          debugPrint('⚠️ SAFETY TIMEOUT: Forcing _isLoading = false after 15 seconds');
+        }
+        setState(() {
+          _isLoading = false;
+          if (_error == null) {
+            _error = 'Timeout loading vehicles. Please try logging out and back in.';
+          }
+        });
+      }
+    });
   }
   
   Future<void> _loadUserLeads() async {
+    // 🚨 CRITICAL DEBUG: Log what email we received
+    if (kDebugMode) {
+      debugPrint('═══════════════════════════════════════════════════════════════');
+      debugPrint('🔍 DASHBOARD _loadUserLeads() called');
+      debugPrint('   widget.userEmail: "${widget.userEmail}"');
+      debugPrint('   widget.userEmail.isEmpty: ${widget.userEmail.isEmpty}');
+      debugPrint('═══════════════════════════════════════════════════════════════');
+    }
+    
     setState(() {
       _isLoading = true;
       _error = null;
@@ -147,14 +171,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _error = 'Error loading vehicles: $e';
         _isLoading = false;
       });
+    } finally {
+      // 🚨 SAFETY: Guarantee loading state is always cleared
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
   
   /// Logout user and clear session
   Future<void> _logout() async {
+    // Show confirmation dialog
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF2C3E50),
+        title: const Text(
+          '¿Cerrar sesión?',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: const Text(
+          '¿Estás seguro de que quieres cerrar sesión?',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Cerrar sesión'),
+          ),
+        ],
+      ),
+    );
+    
+    if (confirmed != true) return;
+    
     try {
-      // Clear session token from localStorage
+      // Clear ALL session data from localStorage
       html.window.localStorage.remove('cae_session_token');
+      html.window.localStorage.remove('user_email');
+      html.window.localStorage.remove('user_session');
+      
+      // Clear any cached data
+      if (kDebugMode) {
+        debugPrint('🚪 Logout: Cleared session data');
+      }
       
       // Show logout message
       if (mounted) {
@@ -167,15 +237,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
       }
       
-      // Navigate back to home/auth screen
+      // Small delay to show the message
+      await Future.delayed(const Duration(milliseconds: 500));
+      
+      // Force navigation to root and clear everything
       if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(
-          context,
+        // Try multiple navigation strategies to ensure clean logout
+        Navigator.of(context).pushNamedAndRemoveUntil(
           '/',
           (route) => false,
         );
+        
+        // Fallback: reload the page (web-only)
+        Future.delayed(const Duration(milliseconds: 100), () {
+          html.window.location.reload();
+        });
       }
     } catch (e) {
+      if (kDebugMode) {
+        debugPrint('❌ Logout error: $e');
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
