@@ -150,6 +150,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
   
+  /// Logout user and clear session
+  Future<void> _logout() async {
+    try {
+      // Clear session token from localStorage
+      html.window.localStorage.remove('cae_session_token');
+      
+      // Show logout message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Sesión cerrada correctamente'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      
+      // Navigate back to home/auth screen
+      if (mounted) {
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/',
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error al cerrar sesión: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+  
   /// Upload new PDF from dashboard
   Future<void> _uploadNewPDF() async {
     try {
@@ -619,6 +656,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           elevation: 0,
           title: const Text('Mi Flota'),
           centerTitle: true,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout, color: Colors.white),
+              tooltip: 'Cerrar sesión',
+              onPressed: _logout,
+            ),
+          ],
         ),
         body: const Center(
           child: CircularProgressIndicator(color: Colors.white),
@@ -634,6 +678,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           elevation: 0,
           title: const Text('Mi Flota'),
           centerTitle: true,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout, color: Colors.white),
+              tooltip: 'Cerrar sesión',
+              onPressed: _logout,
+            ),
+          ],
         ),
         body: Center(
           child: Column(
@@ -665,6 +716,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           elevation: 0,
           title: const Text('Mi Flota'),
           centerTitle: true,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.logout, color: Colors.white),
+              tooltip: 'Cerrar sesión',
+              onPressed: _logout,
+            ),
+          ],
         ),
         body: Center(
           child: Column(
@@ -763,6 +821,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
         centerTitle: true,
         actions: [
+          // Logout button
+          IconButton(
+            icon: const Icon(Icons.logout, color: Colors.white),
+            tooltip: 'Cerrar sesión',
+            onPressed: _logout,
+          ),
           // Menu button to open drawer
           IconButton(
             icon: const Icon(Icons.menu, color: Colors.white),
