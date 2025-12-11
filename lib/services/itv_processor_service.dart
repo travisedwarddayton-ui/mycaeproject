@@ -58,21 +58,35 @@ class ITVProcessorService {
     // Direct field mappings
     result['matricula'] = geminiData['matricula'];
     result['bastidor'] = geminiData['bastidor'];
-    result['marca'] = geminiData['marca'];
-    result['modelo'] = geminiData['modelo'];
-    // Map new schema field names
-    result['titular'] = geminiData['titular_actual'];
-    result['cif'] = geminiData['cif_nif_titular'];
-    result['renting'] = geminiData['renting'];  // Boolean now
-    result['arrendatario'] = geminiData['arrendatario'];
+    
+    // FIXED: Extract nested datos_vehiculo fields
+    final datosVehiculo = geminiData['datos_vehiculo'] as Map<String, dynamic>? ?? {};
+    result['marca'] = datosVehiculo['marca'];
+    result['modelo'] = datosVehiculo['modelo'];
+    result['tipoVehiculo'] = datosVehiculo['tipo_vehiculo'];
+    result['mma'] = datosVehiculo['masa_maxima_autorizada_kg'];
+    result['fechaMatriculacion'] = datosVehiculo['fecha_matriculacion'];
+    
+    // FIXED: Extract nested titular_actual fields
+    final titularActual = geminiData['titular_actual'] as Map<String, dynamic>? ?? {};
+    result['titular'] = titularActual['nombre'];
+    result['cif'] = titularActual['nif_cif'];
+    
+    // FIXED: Extract nested renting fields
+    final rentingData = geminiData['renting'] as Map<String, dynamic>? ?? {};
+    result['renting'] = rentingData['es_renting'];
+    result['arrendatario'] = rentingData['arrendatario'];
+    result['arrendador'] = rentingData['arrendador'];
+    
+    // FIXED: Extract nested seguro fields
+    final seguroData = geminiData['seguro'] as Map<String, dynamic>? ?? {};
+    result['asegurado'] = seguroData['compania'] != null;
+    result['aseguradora'] = seguroData['compania'];
+    
+    // Extract periodo_arrendamiento fields (these might not exist in new schema)
     result['periodoArrendamientoInicio'] = geminiData['periodo_arrendamiento_inicio'];
     result['periodoArrendamientoFin'] = geminiData['periodo_arrendamiento_fin'];
-    result['tipoVehiculo'] = geminiData['tipo_vehiculo'];
-    result['mma'] = geminiData['masa_maxima_autorizada_kg'];
     result['servicio'] = geminiData['servicio'];
-    result['fechaMatriculacion'] = geminiData['fecha_matriculacion'];
-    result['asegurado'] = geminiData['asegurado'];
-    result['aseguradora'] = geminiData['aseguradora'];
     
     // Parse matriculation date for filtering
     final matriculationDateStr = geminiData['fecha_matriculacion'] as String?;
