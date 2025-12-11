@@ -79,14 +79,44 @@ class GeminiPDFExtractor:
                 display_name="ITV_Report"
             )
             
-            # Generate response with JSON mode
-            response = self.model.generate_content(
-                [prompt, pdf_file],
-                generation_config=genai.GenerationConfig(
-                    response_mime_type="application/json",
-                    temperature=0.1  # Low temperature for consistent extraction
-                )
-            )
+            # Generate response with JSON mode + automatic retry for rate limits
+            max_retries = 3
+            retry_delay = 5  # Start with 5 seconds
+            
+            for attempt in range(max_retries):
+                try:
+                    response = self.model.generate_content(
+                        [prompt, pdf_file],
+                        generation_config=genai.GenerationConfig(
+                            response_mime_type="application/json",
+                            temperature=0.1  # Low temperature for consistent extraction
+                        )
+                    )
+                    break  # Success, exit retry loop
+                    
+                except Exception as api_error:
+                    error_str = str(api_error)
+                    
+                    # Check if it's a rate limit error (429)
+                    if "429" in error_str or "quota" in error_str.lower() or "rate limit" in error_str.lower():
+                        if attempt < max_retries - 1:  # Not the last attempt
+                            # Extract retry delay from error message if available
+                            import re
+                            retry_match = re.search(r'retry_delay.*?seconds:\s*(\d+)', error_str)
+                            if retry_match:
+                                retry_delay = int(retry_match.group(1))
+                            else:
+                                retry_delay = (2 ** attempt) * 5  # Exponential backoff: 5s, 10s, 20s
+                            
+                            print(f"⚠️ Rate limit hit (attempt {attempt + 1}/{max_retries}), retrying in {retry_delay}s...")
+                            import time
+                            time.sleep(retry_delay)
+                        else:
+                            # Last attempt failed, re-raise the error
+                            raise
+                    else:
+                        # Not a rate limit error, re-raise immediately
+                        raise
             
             # Parse JSON response
             extracted_data = json.loads(response.text)
