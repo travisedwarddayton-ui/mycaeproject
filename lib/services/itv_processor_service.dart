@@ -36,6 +36,9 @@ class ITVProcessorService {
       // Convert Gemini response to internal data structure
       final convertedData = _convertGeminiResponse(extractedData);
       
+      // Store the original extracted data for database storage
+      convertedData['__extracted_data__'] = extractedData;
+      
       // Apply 6-step validation logic
       return _apply6StepValidation(convertedData);
       
@@ -444,6 +447,7 @@ class ITVProcessorService {
       historialTitulares: data['historialTitulares'] ?? [],
       bajas: data['bajas'] ?? [],
       inspecciones: data['inspecciones'] ?? [],
+      extractedData: data['__extracted_data__'],
     );
   }
   

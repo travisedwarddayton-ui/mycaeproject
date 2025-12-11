@@ -58,6 +58,9 @@ class ITVRecord {
   // CAE calculation fields
   Map<String, dynamic>? _caeCalculation;
   
+  // Store the full Gemini extracted data (for database storage)
+  final Map<String, dynamic>? extractedData;
+  
   // Calculate CAE values based on vehicle data
   Map<String, dynamic> get caeCalculation {
     if (_caeCalculation != null) return _caeCalculation!;
@@ -123,6 +126,7 @@ class ITVRecord {
     this.historialTitulares = const [],
     this.bajas = const [],
     this.inspecciones = const [],
+    this.extractedData,
   });
   
   ITVRecord copyWith({
