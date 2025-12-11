@@ -110,12 +110,13 @@ class ITVProcessorService {
     // CRITICAL: Filter out matriculation date entries (not real ITVs)
     final inspeccionesList = geminiData['inspecciones_tecnicas'] as List?;
     result['inspecciones'] = inspeccionesList?.map((entry) {
-      final fechaStr = entry['fecha_itv'] as String?;
+      // FIXED: Backend uses 'fecha', not 'fecha_itv'
+      final fechaStr = entry['fecha'] as String?;
       final fecha = fechaStr != null ? _parseDate(fechaStr) : null;
       final km = entry['kilometros'] as int?;
       final resultado = entry['resultado'] as String?;
       final estacion = entry['estacion'] as String? ?? '';
-      final fechaCaducidadStr = entry['fecha_caducidad'] as String?;
+      final fechaCaducidadStr = entry['fecha_limite'] as String?;
       
       if (fecha != null && km != null && resultado != null) {
         // FILTER: Skip if this is the matriculation date (not a real ITV)
