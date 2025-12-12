@@ -769,14 +769,16 @@ class VehicleDetailScreen extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            ...caeResults.entries.map((entry) {
-                              final code = entry.key;
-                              final measure = entry.value as Map<String, dynamic>;
-                              final ficha = measure['ficha'] ?? code;
-                              final eurMin = measure['eur_anual_min'];
-                              final eurMax = measure['eur_anual_max'];
-                              
-                              if (eurMin == null || eurMax == null) return const SizedBox.shrink();
+                            // Only show breakdown if we have actual measures
+                            if (!caeResults.containsKey('eligible') && !caeResults.containsKey('error'))
+                              ...caeResults.entries.map((entry) {
+                                final code = entry.key;
+                                final measure = entry.value as Map<String, dynamic>;
+                                final ficha = measure['ficha'] ?? code;
+                                final eurMin = measure['eur_anual_min'];
+                                final eurMax = measure['eur_anual_max'];
+                                
+                                if (eurMin == null || eurMax == null) return const SizedBox.shrink();
                               
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
@@ -818,7 +820,7 @@ class VehicleDetailScreen extends StatelessWidget {
                                   ],
                                 ),
                               );
-                            }).toList(),
+                              }).toList(),
                           ],
                         ),
                       ),
@@ -970,10 +972,12 @@ class VehicleDetailScreen extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            ...caeResults.entries.map((entry) {
-                              final code = entry.key;
-                              final measure = entry.value as Map<String, dynamic>;
-                              final eligible = measure['eligible'] ?? false;
+                            // Only show measures if we have actual TRA codes
+                            if (!caeResults.containsKey('eligible') && !caeResults.containsKey('error'))
+                              ...caeResults.entries.map((entry) {
+                                final code = entry.key;
+                                final measure = entry.value as Map<String, dynamic>;
+                                final eligible = measure['eligible'] ?? false;
                               
                               String statusText = '';
                               Color statusColor = Colors.grey;
@@ -1030,7 +1034,7 @@ class VehicleDetailScreen extends StatelessWidget {
                                   ],
                                 ),
                               );
-                            }).toList(),
+                              }).toList(),
                             const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.all(12),
@@ -1059,10 +1063,11 @@ class VehicleDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
                       
-                      // CAE Measures
-                      ...caeResults.entries.map((entry) {
-                        final measureCode = entry.key;
-                        final measure = entry.value as Map<String, dynamic>;
+                      // CAE Measures (only if we have actual TRA codes)
+                      if (!caeResults.containsKey('eligible') && !caeResults.containsKey('error'))
+                        ...caeResults.entries.map((entry) {
+                          final measureCode = entry.key;
+                          final measure = entry.value as Map<String, dynamic>;
                         
                         final ficha = measure['ficha'] ?? measureCode;
                         final eligible = measure['eligible'] ?? true;
@@ -1269,7 +1274,7 @@ class VehicleDetailScreen extends StatelessWidget {
                             ],
                           ),
                         );
-                      }).toList(),
+                        }).toList(),
                       
                       // Additional info if available
                       if (caeResults.isNotEmpty && caeResults.containsKey('TRA050')) ...[
