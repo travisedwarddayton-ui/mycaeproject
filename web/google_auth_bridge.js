@@ -75,20 +75,76 @@ window.googleAuthBridge = {
             console.log('✅ Popup sign-in successful!');
             console.log('   User:', result.user.email);
             
-            // Extract user data immediately (no redirect, no data loss!)
-            const userData = {
-              uid: result.user.uid,
-              email: result.user.email,
-              name: result.user.displayName,
-              photoUrl: result.user.photoURL,
-              idToken: null,
-              state: stateData || null
-            };
-            
-            // Get ID token for backend auth
-            return result.user.getIdToken().then(idToken => {
-              userData.idToken = idToken;
-              console.log('✅ ID Token retrieved');
+            // ✅ CRITICAL FIX: Extract OpenID Connect ID Token with full profile claims
+            console.log('\n🔑 Extracting ID Token with OpenID Connect claims (POPUP flow)...');
+            return result.user.getIdTokenResult()
+              .then(idTokenResult => {
+                console.log('✅ ID Token extracted successfully!');
+                console.log('   Claims available:', Object.keys(idTokenResult.claims));
+                
+                // Extract OpenID Connect standard claims from token
+                const claims = idTokenResult.claims;
+                const google_profile = {
+                  // OpenID Connect Standard Claims
+                  sub: claims.sub || null,
+                  email: claims.email || result.user.email || null,
+                  email_verified: claims.email_verified || result.user.emailVerified || null,
+                  name: claims.name || result.user.displayName || null,
+                  given_name: claims.given_name || null,
+                  family_name: claims.family_name || null,
+                  picture: claims.picture || result.user.photoURL || null,
+                  locale: claims.locale || null,
+                  
+                  // Firebase Auth Metadata
+                  auth_time: claims.auth_time || null,
+                  iss: claims.iss || null,
+                  aud: claims.aud || null,
+                  iat: claims.iat || null,
+                  exp: claims.exp || null,
+                  
+                  // Additional Profile Fields
+                  phone_number: result.user.phoneNumber || claims.phone_number || null,
+                  phone_number_verified: claims.phone_number_verified || null,
+                  
+                  // Firebase-specific timestamps
+                  creation_time: result.user.metadata?.creationTime || null,
+                  last_sign_in_time: result.user.metadata?.lastSignInTime || null,
+                  
+                  // Optional profile fields
+                  profile: claims.profile || null,
+                  preferred_username: claims.preferred_username || null,
+                  nickname: claims.nickname || null,
+                  middle_name: claims.middle_name || null,
+                  birthdate: claims.birthdate || null,
+                  gender: claims.gender || null,
+                  zoneinfo: claims.zoneinfo || null,
+                  address: claims.address || null,
+                  website: claims.website || null,
+                  hd: claims.hd || null
+                };
+                
+                console.log('✅ Google Profile extracted (POPUP flow):');
+                console.log('   sub:', google_profile.sub);
+                console.log('   given_name:', google_profile.given_name);
+                console.log('   family_name:', google_profile.family_name);
+                console.log('   email_verified:', google_profile.email_verified);
+                console.log('   locale:', google_profile.locale);
+                
+                // Extract user data with google_profile included
+                const userData = {
+                  uid: result.user.uid,
+                  email: result.user.email,
+                  name: result.user.displayName,
+                  photoUrl: result.user.photoURL,
+                  idToken: null,
+                  state: stateData || null,
+                  google_profile: google_profile  // ← FIX: Include google_profile
+                };
+                
+                // Get ID token for backend auth
+                return result.user.getIdToken().then(idToken => {
+                  userData.idToken = idToken;
+                  console.log('✅ ID Token retrieved');
               
               // Create server session immediately
               return fetch('/api/auth/google/callback', {
@@ -126,12 +182,45 @@ window.googleAuthBridge = {
                     console.warn('⚠️ No session token in response:', session);
                   }
                   
+                  console.log('\n🔍 DIAGNOSTIC: POPUP userData before returning to Flutter:');
+                  console.log('   userData keys:', Object.keys(userData));
+                  console.log('   google_profile type:', typeof userData.google_profile);
+                  console.log('   google_profile keys:', userData.google_profile ? Object.keys(userData.google_profile) : 'null');
+                  console.log('   google_profile populated fields:', userData.google_profile ? Object.keys(userData.google_profile).filter(k => userData.google_profile[k] !== null).length : 0);
+                  
                   resolve(userData);
                 })
                 .catch(err => {
                   console.warn('⚠️ Server session failed, returning user data anyway:', err);
+                  
+                  console.log('\n🔍 DIAGNOSTIC: POPUP userData before returning to Flutter (error path):');
+                  console.log('   userData keys:', Object.keys(userData));
+                  console.log('   google_profile type:', typeof userData.google_profile);
+                  console.log('   google_profile keys:', userData.google_profile ? Object.keys(userData.google_profile) : 'null');
+                  
                   resolve(userData);
                 });
+              })
+              .catch(tokenError => {
+                console.error('❌ POPUP: Failed to get ID token:', tokenError);
+                console.warn('⚠️ POPUP: Falling back to basic user data without google_profile');
+                
+                // Fallback to basic userData with empty google_profile (prevents Flutter crash)
+                const userData = {
+                  uid: result.user.uid,
+                  email: result.user.email || '',
+                  name: result.user.displayName || 'Usuario Google',
+                  photoUrl: result.user.photoURL || '',
+                  idToken: null,
+                  state: stateData || null,
+                  google_profile: {}  // ← FIX: Empty map prevents TypeError in Flutter
+                };
+                
+                console.log('\n🔍 DIAGNOSTIC: POPUP fallback userData:');
+                console.log('   userData keys:', Object.keys(userData));
+                console.log('   google_profile: {} (empty fallback)');
+                
+                resolve(userData);
             });
           })
           .catch((error) => {
