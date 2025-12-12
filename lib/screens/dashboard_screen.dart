@@ -31,6 +31,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
   @override
   void initState() {
     super.initState();
+    
+    // 🛡️ CRITICAL FIX: Clear stale localStorage data on dashboard init
+    // Prevents app from trying to process incomplete/stale pending auth data
+    final storage = html.window.localStorage;
+    if (storage.containsKey('pending_google_auth_cae_results')) {
+      final caeResultsJson = storage['pending_google_auth_cae_results'];
+      if (caeResultsJson != null) {
+        try {
+          final caeResults = json.decode(caeResultsJson) as Map<String, dynamic>;
+          if (caeResults.isEmpty) {
+            if (kDebugMode) {
+              debugPrint('🧹 Clearing stale localStorage data (empty caeResults)');
+            }
+            storage.remove('pending_google_auth_vehicle_data');
+            storage.remove('pending_google_auth_cae_results');
+            storage.remove('pending_google_auth_gdpr_consent');
+          }
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint('⚠️ Error checking caeResults, clearing anyway: $e');
+          }
+          storage.remove('pending_google_auth_vehicle_data');
+          storage.remove('pending_google_auth_cae_results');
+          storage.remove('pending_google_auth_gdpr_consent');
+        }
+      }
+    }
+    
     _loadUserLeads();
     
     // 🚨 SAFETY: Force stop loading after 15 seconds max (prevent infinite loading)
