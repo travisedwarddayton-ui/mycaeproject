@@ -368,16 +368,18 @@ window.googleAuthBridge = {
                 console.error('❌ Failed to get ID token:', tokenError);
                 console.warn('⚠️ Falling back to basic user data without google_profile');
                 
-                // Fallback to basic userData without google_profile
+                // Fallback to basic userData with empty google_profile (prevents Flutter crash)
                 const userData = {
                   uid: user.uid,
                   email: user.email || '',
                   name: user.displayName || 'Usuario Google',
                   photoUrl: user.photoURL || '',
-                  state: oauthState
+                  state: oauthState,
+                  google_profile: {}  // ← FIX: Empty map prevents TypeError in Flutter
                 };
                 
                 console.log('\n⚠️ Returning basic user data (google_profile extraction failed)');
+                console.log('   ✅ google_profile set to {} to prevent Flutter crash');
                 console.log('======================== REDIRECT RESULT CHECK END (PARTIAL SUCCESS) ========================\n');
                 resolve(userData);
               });
@@ -483,10 +485,12 @@ window.googleAuthBridge = {
                     email: currentUser.email || '',
                     name: currentUser.displayName || 'Usuario Google',
                     photoUrl: currentUser.photoURL || '',
-                    state: oauthState
+                    state: oauthState,
+                    google_profile: {}  // ← FIX: Empty map prevents TypeError in Flutter
                   };
                   
                   console.log('\n⚠️ FALLBACK: Returning basic currentUser data (no google_profile)');
+                  console.log('   ✅ google_profile set to {} to prevent Flutter crash');
                   console.log('======================== REDIRECT RESULT CHECK END (FALLBACK PARTIAL) ========================\n');
                   resolve(userData);
                 });
