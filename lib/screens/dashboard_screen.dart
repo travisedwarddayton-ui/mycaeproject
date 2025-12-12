@@ -1277,7 +1277,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   ),
                                 const SizedBox(height: 10),
                                 
-                                // KPI 1: EUR Value
+                                // KPI 1: EUR Value (if available)
                                 if (minValue > 0 && maxValue > 0) ...[
                                   Row(
                                     children: [
@@ -1298,43 +1298,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 6),
-                                  
-                                  // KPI 2: CAE Total
-                                  if (totalCAE > 0)
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.bolt, size: 14, color: Colors.orange),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${NumberFormat('#,###', 'es_ES').format(totalCAE)} CAE',
-                                          style: const TextStyle(
-                                            color: Colors.orange,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                ],
+                                
+                                // KPI 2: CAE Total (show even without EUR)
+                                if (totalCAE > 0) ...[
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.bolt, size: 14, color: Colors.orange),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${NumberFormat('#,###', 'es_ES').format(totalCAE)} CAE',
+                                        style: const TextStyle(
+                                          color: Colors.orange,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
                                         ),
-                                      ],
-                                    ),
-                                  
-                                  // KPI 3: Carbon Savings
-                                  if (totalCarbon > 0) ...[
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.eco, size: 14, color: Colors.green),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${NumberFormat('#,###', 'es_ES').format(totalCarbon.toInt())} kg CO₂',
-                                          style: const TextStyle(
-                                            color: Colors.green,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                ],
+                                
+                                // KPI 3: Carbon Savings (show even without EUR)
+                                if (totalCarbon > 0) ...[
+                                  Row(
+                                    children: [
+                                      const Icon(Icons.eco, size: 14, color: Colors.green),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${NumberFormat('#,###', 'es_ES').format(totalCarbon.toInt())} kg CO₂',
+                                        style: const TextStyle(
+                                          color: Colors.green,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
                                         ),
-                                      ],
-                                    ),
-                                  ],
-                                ] else
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                ],
+                                
+                                // Show "pending" only if no values at all
+                                if (minValue == 0 && totalCAE == 0 && totalCarbon == 0)
                                   const Text(
                                     'Valor pendiente de cálculo',
                                     style: TextStyle(
