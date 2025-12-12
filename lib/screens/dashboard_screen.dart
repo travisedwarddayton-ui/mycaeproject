@@ -112,10 +112,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     
     try {
+      // CRITICAL FIX: Call backend on port 5061, not Flutter server on 5060
+      final baseUrl = Uri.base.toString().replaceFirst(':5060', ':5061').replaceFirst('/#/', '');
+      final apiUrl = '${baseUrl}/api/leads/user/${Uri.encodeComponent(userEmail)}';
+      debugPrint('📡 Calling API: $apiUrl');
+      
       final response = await http.get(
-        Uri.parse('/api/leads/user/${Uri.encodeComponent(userEmail)}'),
+        Uri.parse(apiUrl),
         headers: {'Content-Type': 'application/json'},
       );
+      
+      debugPrint('📡 API Response: ${response.statusCode}');
       
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
