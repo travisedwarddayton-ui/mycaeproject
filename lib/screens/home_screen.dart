@@ -162,13 +162,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           print('   caeResultsJson: ${caeResultsJson != null ? 'EXISTS (${caeResultsJson.length} chars)' : 'NULL'}');
           print('   gdprConsent: $gdprConsentStr');
           
+          // 🚨 CRITICAL: Only use localStorage data if caeResults is NOT empty
+          // Empty caeResults {} means stale data from failed processing
           if (vehicleDataJson != null && caeResultsJson != null && gdprConsentStr == 'true') {
             try {
               vehicleData = jsonDecode(vehicleDataJson) as Map<String, dynamic>;
               caeResults = jsonDecode(caeResultsJson) as Map<String, dynamic>;
               gdprConsent = true;
               
-              print('✅ Data recovered from localStorage');
+              // 🛡️ SAFETY CHECK: If caeResults is empty, clear stale data
+              if (caeResults.isEmpty) {
+                print('⚠️ localStorage has STALE data (empty caeResults), clearing...');
+                storage.remove('pending_google_auth_vehicle_data');
+                storage.remove('pending_google_auth_cae_results');
+                storage.remove('pending_google_auth_gdpr_consent');
+                vehicleData = null;
+                caeResults = null;
+                gdprConsent = false;
+              } else {
+                print('✅ Data recovered from localStorage');
+              }
             } catch (parseError) {
               print('❌ Failed to parse localStorage data: $parseError');
             }
