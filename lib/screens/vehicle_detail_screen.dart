@@ -252,7 +252,10 @@ class VehicleDetailScreen extends StatelessWidget {
     final String cif = vehicleData['cif'] 
         ?? extractedData['titular_actual']?['nif_cif'] 
         ?? 'N/A';
-    final String arrendatarioDesde = 'N/A'; // Lease info not available
+    
+    // Get renting info from extracted_data
+    final rentingData = extractedData['renting'] as Map<String, dynamic>?;
+    final String arrendatarioDesde = rentingData?['arrendatario'] ?? 'N/A';
     
     // Get mileage info - extract from TRA050 notas if available
     String kmReales = 'N/A';
