@@ -240,8 +240,12 @@ class VehicleDetailScreen extends StatelessWidget {
     final tipo = vehicleData['tipo'] ?? vehicleData['tipo_vehiculo'] ?? 'VEHÍCULO';
     final fechaMatriculacion = vehicleData['fecha_matriculacion'] ?? 'N/A';
     
-    // Get owner info from lead document (not vehicle_data)
-    final String titular = 'N/A'; // Owner info not available in current data
+    // Extract vehicle identification fields from vehicleData
+    final String bastidor = vehicleData['bastidor'] ?? 'N/A';
+    final String marca = vehicleData['marca'] ?? 'N/A';
+    final String modelo = vehicleData['modelo'] ?? 'N/A';
+    final String titular = vehicleData['titular'] ?? 'N/A';
+    final String cif = vehicleData['cif'] ?? 'N/A';
     final String arrendatarioDesde = 'N/A'; // Lease info not available
     
     // Get mileage info - extract from TRA050 notas if available
@@ -470,6 +474,112 @@ class VehicleDetailScreen extends StatelessWidget {
                                 const SizedBox(height: 4),
                                 Text(
                                   '${_formatNumber(kmReales)} km',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // Vehicle identification details
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Bastidor (VIN)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  bastidor,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'CIF/NIF',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  cif,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      
+                      // Brand and model
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Marca',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  marca,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Modelo',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  modelo,
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.bold,

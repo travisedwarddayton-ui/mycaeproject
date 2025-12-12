@@ -370,6 +370,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               'bastidor': record.bastidor,
               'marca': record.marca,
               'modelo': record.modelo,
+              'titular': record.titular,
+              'cif': record.cif,
             },
             'cae_results': record.caeCalculation,
             'extracted_data': record.extractedData, // Save full Gemini extraction
