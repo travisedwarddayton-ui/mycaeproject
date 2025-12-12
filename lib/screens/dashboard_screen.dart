@@ -1108,6 +1108,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final lead = _userLeads[index];
                 final vehicleData = lead['vehicle_data'] as Map<String, dynamic>?;
                 final caeResults = lead['cae_results'] as Map<String, dynamic>?;
+                final extractedData = lead['extracted_data'] as Map<String, dynamic>?;
                 
                 final matricula = vehicleData?['matricula'] ?? 'N/A';
                 final tipo = vehicleData?['tipo'] ?? 'VEHÍCULO';
@@ -1171,6 +1172,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         builder: (context) => VehicleDetailScreen(
                           vehicleData: vehicleData ?? {},
                           caeResults: caeResults ?? {},
+                          extractedData: extractedData ?? {},
                           matricula: matricula,
                         ),
                       ),

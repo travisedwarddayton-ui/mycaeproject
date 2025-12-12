@@ -5,12 +5,14 @@ import 'package:intl/intl.dart';
 class VehicleDetailScreen extends StatelessWidget {
   final Map<String, dynamic> vehicleData;
   final Map<String, dynamic> caeResults;
+  final Map<String, dynamic> extractedData;
   final String matricula;
 
   const VehicleDetailScreen({
     Key? key,
     required this.vehicleData,
     required this.caeResults,
+    required this.extractedData,
     required this.matricula,
   }) : super(key: key);
 
@@ -240,12 +242,16 @@ class VehicleDetailScreen extends StatelessWidget {
     final tipo = vehicleData['tipo'] ?? vehicleData['tipo_vehiculo'] ?? 'VEHÍCULO';
     final fechaMatriculacion = vehicleData['fecha_matriculacion'] ?? 'N/A';
     
-    // Extract vehicle identification fields from vehicleData
+    // Extract vehicle identification fields from vehicleData with fallback to extractedData
     final String bastidor = vehicleData['bastidor'] ?? 'N/A';
     final String marca = vehicleData['marca'] ?? 'N/A';
     final String modelo = vehicleData['modelo'] ?? 'N/A';
-    final String titular = vehicleData['titular'] ?? 'N/A';
-    final String cif = vehicleData['cif'] ?? 'N/A';
+    final String titular = vehicleData['titular'] 
+        ?? extractedData['titular_actual']?['nombre'] 
+        ?? 'N/A';
+    final String cif = vehicleData['cif'] 
+        ?? extractedData['titular_actual']?['nif_cif'] 
+        ?? 'N/A';
     final String arrendatarioDesde = 'N/A'; // Lease info not available
     
     // Get mileage info - extract from TRA050 notas if available
