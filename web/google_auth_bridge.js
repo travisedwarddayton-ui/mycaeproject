@@ -200,8 +200,9 @@ window.googleAuthBridge = {
                   
                   resolve(userData);
                 });
+              });
               })
-              .catch(tokenError => {
+              .catch((tokenError) => {
                 console.error('❌ POPUP: Failed to get ID token:', tokenError);
                 console.warn('⚠️ POPUP: Falling back to basic user data without google_profile');
                 
@@ -221,7 +222,7 @@ window.googleAuthBridge = {
                 console.log('   google_profile: {} (empty fallback)');
                 
                 resolve(userData);
-            });
+              });
           })
           .catch((error) => {
             console.error('❌ Popup sign-in failed:', error);
