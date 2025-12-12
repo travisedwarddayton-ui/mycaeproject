@@ -264,9 +264,11 @@ class VehicleDetailScreen extends StatelessWidget {
     int totalCAE = 0;
     double totalCarbon = 0.0;
     
-    for (var entry in caeResults.entries) {
-      final measure = entry.value;
-      if (measure is Map && measure['eligible'] != false) {
+    // Only process if caeResults contains actual measures (not just error status)
+    if (!caeResults.containsKey('eligible') && !caeResults.containsKey('error')) {
+      for (var entry in caeResults.entries) {
+        final measure = entry.value;
+        if (measure is Map && measure['eligible'] != false) {
         // EUR totals
         totalMin += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
         totalMax += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
@@ -285,6 +287,7 @@ class VehicleDetailScreen extends StatelessWidget {
           totalCarbon += _calculateTRA020Carbon(measure as Map<String, dynamic>, tipo);
         } else if (entry.key == 'TRA010') {
           totalCarbon += _calculateTRA010Carbon(measure as Map<String, dynamic>, tipo);
+        }
         }
       }
     }
