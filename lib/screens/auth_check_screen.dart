@@ -78,6 +78,15 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
           final userEmail = redirectResult['email']!;
           final userName = redirectResult['name'] ?? 'Usuario Google';
           final googleUid = redirectResult['uid'] ?? '';
+          
+          // 🔍 DEBUG: Check what we actually received
+          if (kDebugMode) {
+            debugPrint('\n🔍 DEBUG: redirectResult structure:');
+            debugPrint('   Keys: ${redirectResult.keys.toList()}');
+            debugPrint('   google_profile type: ${redirectResult['google_profile'].runtimeType}');
+            debugPrint('   google_profile value: ${redirectResult['google_profile']}');
+          }
+          
           final googleProfile = redirectResult['google_profile'] as Map<String, dynamic>?;
           
           if (kDebugMode) {
@@ -88,6 +97,7 @@ class _AuthCheckScreenState extends State<AuthCheckScreen> {
             debugPrint('   Name: $userName');
             debugPrint('   UID: $googleUid');
             debugPrint('   Has google_profile: ${googleProfile != null}');
+            debugPrint('   google_profile fields: ${googleProfile?.keys.toList()}');
             debugPrint('   redirectResult keys: ${redirectResult.keys.toList()}');
           }
           

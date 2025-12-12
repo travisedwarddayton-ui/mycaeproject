@@ -361,6 +361,11 @@ window.googleAuthBridge = {
                 
                 console.log('\n✅ Returning COMPLETE user data to Flutter (with google_profile)');
                 console.log('   google_profile fields populated:', Object.keys(google_profile).filter(k => google_profile[k] !== null).length);
+                console.log('\n🔍 DIAGNOSTIC: userData structure before returning to Flutter:');
+                console.log('   userData keys:', Object.keys(userData));
+                console.log('   google_profile type:', typeof userData.google_profile);
+                console.log('   google_profile keys:', userData.google_profile ? Object.keys(userData.google_profile) : 'null');
+                console.log('   google_profile value:', JSON.stringify(userData.google_profile, null, 2).substring(0, 200));
                 console.log('======================== REDIRECT RESULT CHECK END (SUCCESS) ========================\n');
                 resolve(userData);
               })
@@ -474,6 +479,11 @@ window.googleAuthBridge = {
                   };
                   
                   console.log('\n✅ FALLBACK: Returning COMPLETE currentUser data (with google_profile)');
+                  console.log('\n🔍 DIAGNOSTIC: userData structure before returning to Flutter:');
+                  console.log('   userData keys:', Object.keys(userData));
+                  console.log('   google_profile type:', typeof userData.google_profile);
+                  console.log('   google_profile keys:', userData.google_profile ? Object.keys(userData.google_profile) : 'null');
+                  console.log('   google_profile value:', JSON.stringify(userData.google_profile, null, 2).substring(0, 200));
                   console.log('======================== REDIRECT RESULT CHECK END (FALLBACK SUCCESS) ========================\n');
                   resolve(userData);
                 })
