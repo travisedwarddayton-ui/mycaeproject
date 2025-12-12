@@ -149,7 +149,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final bCae = b['cae_results'] as Map<String, dynamic>?;
           
           // Only process if cae_results contains actual measures (not just error status)
-          if (aCae != null && !aCae.containsKey('eligible')) {
+          if (aCae != null && !aCae.containsKey('eligible') && !aCae.containsKey('error')) {
             for (var measure in aCae.values) {
               if (measure is Map && measure['eligible'] != false) {
                 aValue += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
@@ -157,7 +157,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }
           }
           
-          if (bCae != null && !bCae.containsKey('eligible')) {
+          if (bCae != null && !bCae.containsKey('eligible') && !bCae.containsKey('error')) {
             for (var measure in bCae.values) {
               if (measure is Map && measure['eligible'] != false) {
                 bValue += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
@@ -452,7 +452,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final tipo = vehicleData?['tipo'] ?? '';
       
       // Only process if cae_results contains actual measures (not just error status)
-      if (caeResults != null && caeResults.isNotEmpty && !caeResults.containsKey('eligible')) {
+      if (caeResults != null && caeResults.isNotEmpty && !caeResults.containsKey('eligible') && !caeResults.containsKey('error')) {
         bool hasEligible = false;
         for (var entry in caeResults.entries) {
           final measure = entry.value;
@@ -573,7 +573,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   
   /// Get formatted TRA code (TRA050, TRA020, etc)
   String _getTraCode(Map<String, dynamic> caeResults) {
-    if (caeResults.isEmpty || caeResults.containsKey('eligible')) return '';
+    if (caeResults.isEmpty || caeResults.containsKey('eligible') || caeResults.containsKey('error')) return '';
     
     // Find first TRA code (only if we have actual measures)
     for (var key in caeResults.keys) {
@@ -702,8 +702,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   
   /// Get status badge for vehicle
   Widget _getStatusBadge(Map<String, dynamic>? caeResults) {
-    if (caeResults == null || caeResults.isEmpty || caeResults.containsKey('eligible')) {
-      // No results or error status (contains top-level 'eligible' key)
+    if (caeResults == null || caeResults.isEmpty || caeResults.containsKey('eligible') || caeResults.containsKey('error')) {
+      // No results or error status (contains top-level 'eligible' or 'error' key)
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
@@ -1122,7 +1122,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 String measureName = '';
                 
                 // Only process if cae_results contains actual measures
-                if (caeResults != null && caeResults.isNotEmpty && !caeResults.containsKey('eligible')) {
+                if (caeResults != null && caeResults.isNotEmpty && !caeResults.containsKey('eligible') && !caeResults.containsKey('error')) {
                   for (var entry in caeResults.entries) {
                     final measure = entry.value;
                     if (measure is Map && measure['eligible'] == true) {
