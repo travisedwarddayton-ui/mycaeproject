@@ -67,7 +67,7 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 req = urllib.request.Request(target_url, headers=headers, method='GET')
             
             # Make request to backend
-            with urllib.request.urlopen(req, timeout=30) as response:
+            with urllib.request.urlopen(req, timeout=120) as response:
                 response_data = response.read()
                 
                 # Send response back to client
