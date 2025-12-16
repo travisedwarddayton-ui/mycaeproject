@@ -52,10 +52,12 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         """Proxy request to backend API on port 5061"""
         try:
             target_url = f"{PROXY_TARGET}{self.path}"
-            print(f"🔄 Proxying {method} {self.path} -> {target_url}")
+            print(f"\n🔄 Proxying {method} {self.path} -> {target_url}", flush=True)
             
-            # Prepare request
-            headers = {'Content-Type': 'application/json'}
+            # Prepare request - preserve original Content-Type for multipart/form-data
+            headers = {}
+            if 'Content-Type' in self.headers:
+                headers['Content-Type'] = self.headers['Content-Type']
             
             if method == 'POST':
                 content_length = int(self.headers.get('Content-Length', 0))
@@ -77,10 +79,14 @@ class ProxyHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 print(f"✅ Proxied {method} {self.path} -> {response.status}")
                 
         except urllib.error.HTTPError as e:
-            print(f"❌ Proxy error {method} {self.path}: {e.code} {e.reason}")
+            error_body = e.read().decode('utf-8') if hasattr(e, 'read') else str(e)
+            print(f"❌ Proxy HTTPError {method} {self.path}: {e.code} {e.reason}", flush=True)
+            print(f"   Error body: {error_body[:200]}", flush=True)
             self.send_error(e.code, e.reason)
         except Exception as e:
-            print(f"❌ Proxy error {method} {self.path}: {str(e)}")
+            print(f"❌ Proxy Exception {method} {self.path}: {type(e).__name__}: {str(e)}", flush=True)
+            import traceback
+            traceback.print_exc()
             self.send_error(500, str(e))
 
 if __name__ == "__main__":
