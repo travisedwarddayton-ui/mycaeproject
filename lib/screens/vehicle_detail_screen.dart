@@ -239,30 +239,61 @@ class VehicleDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tipo = vehicleData['tipo'] ?? vehicleData['tipo_vehiculo'] ?? 'VEHÍCULO';
-    final fechaMatriculacion = vehicleData['fecha_matriculacion'] ?? 'N/A';
+    // Handle both old flat structure and new nested structure
+    final vehiculoData = vehicleData['vehiculo'] as Map<String, dynamic>?;
+    final rentingArrendamientoData = vehicleData['renting_arrendamiento'] as Map<String, dynamic>? 
+        ?? extractedData['renting_arrendamiento'] as Map<String, dynamic>?;
+    final kilometrajeData = vehicleData['kilometraje'] as Map<String, dynamic>?
+        ?? extractedData['kilometraje'] as Map<String, dynamic>?;
+    
+    final tipo = vehicleData['tipo'] 
+        ?? vehiculoData?['tipo_vehiculo']
+        ?? vehicleData['tipo_vehiculo'] 
+        ?? extractedData['vehiculo']?['tipo_vehiculo']
+        ?? 'VEHÍCULO';
+    
+    final fechaMatriculacion = vehiculoData?['fecha_matriculacion'] 
+        ?? vehicleData['fecha_matriculacion'] 
+        ?? extractedData['vehiculo']?['fecha_matriculacion']
+        ?? 'N/A';
     
     // Extract vehicle identification fields from vehicleData with fallback to extractedData
-    final String bastidor = vehicleData['bastidor'] ?? 'N/A';
-    final String marca = vehicleData['marca'] ?? 'N/A';
-    final String modelo = vehicleData['modelo'] ?? 'N/A';
+    final String bastidor = vehiculoData?['bastidor'] 
+        ?? vehicleData['bastidor'] 
+        ?? 'N/A';
+    final String marca = vehiculoData?['marca'] 
+        ?? vehicleData['marca'] 
+        ?? 'N/A';
+    final String modelo = vehiculoData?['modelo'] 
+        ?? vehicleData['modelo'] 
+        ?? 'N/A';
     final String titular = vehicleData['titular'] 
+        ?? vehicleData['titular_actual']?['nombre']
         ?? extractedData['titular_actual']?['nombre'] 
         ?? 'N/A';
     final String cif = vehicleData['cif'] 
+        ?? vehicleData['titular_actual']?['nif_cif']
         ?? extractedData['titular_actual']?['nif_cif'] 
         ?? 'N/A';
     
-    // Get renting info from extracted_data
-    final rentingData = extractedData['renting'] as Map<String, dynamic>?;
-    final String arrendatarioDesde = rentingData?['arrendatario'] ?? 'N/A';
+    // Get renting info - handle both old and new schema
+    final bool esRenting = rentingArrendamientoData?['es_renting'] ?? false;
+    final String? arrendatarioValue = rentingArrendamientoData?['arrendatario'];
+    final String arrendatarioDesde = esRenting 
+        ? (arrendatarioValue ?? 'N/A')
+        : (fechaMatriculacion != 'N/A' ? '$titular desde $fechaMatriculacion' : 'N/A');
     
-    // Get mileage info - extract from TRA050 notas if available
+    // Get mileage info - calculate from kilometraje readings
     String kmReales = 'N/A';
-    if (caeResults.containsKey('TRA050')) {
+    final lecturas = kilometrajeData?['lecturas'] as List?;
+    if (lecturas != null && lecturas.length >= 2) {
+      final latest = lecturas[0] as Map<String, dynamic>;
+      final previous = lecturas[1] as Map<String, dynamic>;
+      final kmDiff = (latest['kilometros'] ?? 0) - (previous['kilometros'] ?? 0);
+      kmReales = '$kmDiff km';
+    } else if (caeResults.containsKey('TRA050')) {
       final tra050 = caeResults['TRA050'] as Map<String, dynamic>?;
       if (tra050 != null && tra050.containsKey('standard_km_year')) {
-        // Use standard km/year from calculation
         kmReales = tra050['standard_km_year'].toString();
       }
     }
