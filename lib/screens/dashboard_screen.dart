@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'dart:html' as html;
-import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'vehicle_detail_screen.dart';
 import '../services/itv_processor_service.dart';
@@ -329,46 +328,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       
       final file = result.files.first;
-      
-      // 🌐 WEB FIX: Ensure bytes are loaded
-      Uint8List? pdfBytes = file.bytes;
-      
-      if (pdfBytes == null || pdfBytes.isEmpty) {
-        if (kDebugMode) {
-          debugPrint('⚠️ file.bytes is null/empty, attempting to read from stream...');
-        }
-        
-        // Try reading from stream (web fallback)
-        try {
-          if (file.readStream != null) {
-            final chunks = <int>[];
-            await for (var chunk in file.readStream!) {
-              chunks.addAll(chunk);
-            }
-            pdfBytes = Uint8List.fromList(chunks);
-          }
-        } catch (e) {
-          if (kDebugMode) {
-            debugPrint('❌ Failed to read from stream: $e');
-          }
-        }
-      }
-      
-      // Final check
-      if (pdfBytes == null || pdfBytes.isEmpty) {
+      if (file.bytes == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Error: No se pudo leer el archivo PDF'),
+              content: Text('Error: No se pudo leer el archivo'),
               backgroundColor: Colors.red,
             ),
           );
         }
         return;
-      }
-      
-      if (kDebugMode) {
-        debugPrint('✅ PDF bytes loaded: ${pdfBytes.length} bytes');
       }
       
       // 🔒 PHASE 1: Lock upload state
@@ -409,7 +378,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       }
       
       final processor = ITVProcessorService(clients: const []);
-      final record = await processor.processPDF(pdfBytes, file.name);
+      final record = await processor.processPDF(file.bytes!, file.name);
       
       if (kDebugMode) {
         debugPrint('✅ PDF processing complete: ${record != null ? "SUCCESS" : "FAILED"}');
