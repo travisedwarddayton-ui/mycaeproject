@@ -398,16 +398,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             'email': widget.userEmail,
             'name': widget.userEmail.split('@')[0],
             'auth_method': 'google',
-            'vehicle_data': {
-              'matricula': record.matricula,
-              'tipo': record.tipoVehiculo,
-              'fecha_matriculacion': record.fechaMatriculacion,
-              'bastidor': record.bastidor,
-              'marca': record.marca,
-              'modelo': record.modelo,
-              'titular': record.titular,
-              'cif': record.cif,
-            },
+            'vehicle_data': record.extractedData, // Save ALL extracted fields
             'cae_results': record.caeCalculation,
             'extracted_data': record.extractedData, // Save full Gemini extraction
           }),
