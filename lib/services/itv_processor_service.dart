@@ -28,7 +28,9 @@ class ITVProcessorService {
         return null;
       }
       
-      if (extractedData['matricula'] == null) {
+      // NEW SCHEMA: matricula is nested in vehiculo
+      final vehiculo = extractedData['vehiculo'] as Map<String, dynamic>?;
+      if (vehiculo == null || vehiculo['matricula'] == null) {
         print('❌ No matrícula found in $filename');
         return null;
       }
@@ -55,25 +57,24 @@ class ITVProcessorService {
   Map<String, dynamic> _convertGeminiResponse(Map<String, dynamic> geminiData) {
     final result = <String, dynamic>{};
     
-    // Direct field mappings
-    result['matricula'] = geminiData['matricula'];
-    result['bastidor'] = geminiData['bastidor'];
-    
-    // FIXED: Extract nested datos_vehiculo fields
-    final datosVehiculo = geminiData['datos_vehiculo'] as Map<String, dynamic>? ?? {};
-    result['marca'] = datosVehiculo['marca'];
-    result['modelo'] = datosVehiculo['modelo'];
-    result['tipoVehiculo'] = datosVehiculo['tipo_vehiculo'];
-    result['mma'] = datosVehiculo['masa_maxima_autorizada_kg'];
-    result['fechaMatriculacion'] = datosVehiculo['fecha_matriculacion'];
+    // NEW SCHEMA: Extract from nested vehiculo structure
+    final vehiculo = geminiData['vehiculo'] as Map<String, dynamic>? ?? {};
+    result['matricula'] = vehiculo['matricula'];
+    result['bastidor'] = vehiculo['bastidor'];
+    result['marca'] = vehiculo['marca'];
+    result['modelo'] = vehiculo['modelo'];
+    result['tipoVehiculo'] = vehiculo['tipo_vehiculo'];
+    result['mma'] = vehiculo['masa_maxima_autorizada_kg'];
+    result['fechaMatriculacion'] = vehiculo['fecha_matriculacion'];
+    result['servicio'] = vehiculo['servicio'];
     
     // FIXED: Extract nested titular_actual fields
     final titularActual = geminiData['titular_actual'] as Map<String, dynamic>? ?? {};
     result['titular'] = titularActual['nombre'];
     result['cif'] = titularActual['nif_cif'];
     
-    // FIXED: Extract nested renting fields
-    final rentingData = geminiData['renting'] as Map<String, dynamic>? ?? {};
+    // NEW SCHEMA: Extract from renting_arrendamiento
+    final rentingData = geminiData['renting_arrendamiento'] as Map<String, dynamic>? ?? {};
     result['renting'] = rentingData['es_renting'];
     result['arrendatario'] = rentingData['arrendatario'];
     result['arrendador'] = rentingData['arrendador'];
@@ -83,13 +84,16 @@ class ITVProcessorService {
     result['asegurado'] = seguroData['compania'] != null;
     result['aseguradora'] = seguroData['compania'];
     
-    // Extract periodo_arrendamiento fields (these might not exist in new schema)
-    result['periodoArrendamientoInicio'] = geminiData['periodo_arrendamiento_inicio'];
-    result['periodoArrendamientoFin'] = geminiData['periodo_arrendamiento_fin'];
-    result['servicio'] = geminiData['servicio'];
+    // NEW SCHEMA: Extract from historial_arrendatarios
+    final historialArrendatarios = rentingData['historial_arrendatarios'] as List?;
+    if (historialArrendatarios != null && historialArrendatarios.isNotEmpty) {
+      final latest = historialArrendatarios.first as Map<String, dynamic>;
+      result['periodoArrendamientoInicio'] = latest['fecha_inicio'];
+      result['periodoArrendamientoFin'] = latest['fecha_fin'];
+    }
     
-    // Parse matriculation date for filtering
-    final matriculationDateStr = geminiData['fecha_matriculacion'] as String?;
+    // Parse matriculation date for filtering (from vehiculo)
+    final matriculationDateStr = vehiculo['fecha_matriculacion'] as String?;
     DateTime? matriculationDate;
     if (matriculationDateStr != null) {
       try {
@@ -112,8 +116,9 @@ class ITVProcessorService {
       };
     }).toList() ?? [];
     
-    // Convert bajas (new schema: bajas_post_2023)
-    final bajasList = geminiData['bajas_post_2023'] as List?;
+    // NEW SCHEMA: Extract from estado_administrativo.bajas
+    final estadoAdmin = geminiData['estado_administrativo'] as Map<String, dynamic>? ?? {};
+    final bajasList = estadoAdmin['bajas'] as List?;
     result['bajas'] = bajasList?.map((entry) {
       final inicioStr = entry['fecha_inicio'] as String?;
       final finStr = entry['fecha_fin'] as String?;
@@ -123,9 +128,10 @@ class ITVProcessorService {
       };
     }).toList() ?? [];
     
-    // Convert inspecciones to InspeccionITV objects (new schema: inspecciones_tecnicas)
+    // NEW SCHEMA: Extract from itv.historial_inspecciones
     // CRITICAL: Filter out matriculation date entries (not real ITVs)
-    final inspeccionesList = geminiData['inspecciones_tecnicas'] as List?;
+    final itvData = geminiData['itv'] as Map<String, dynamic>? ?? {};
+    final inspeccionesList = itvData['historial_inspecciones'] as List?;
     result['inspecciones'] = inspeccionesList?.map((entry) {
       // FIXED: Backend uses 'fecha', not 'fecha_itv'
       final fechaStr = entry['fecha'] as String?;
