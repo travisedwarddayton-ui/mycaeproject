@@ -193,6 +193,31 @@ class ITVProcessorService {
     }
     
     // THEN: Check client eligibility (Steps 1-3, 6)
+    // 
+    // ⚠️ NOTE: CLIENT RELATIONSHIP VALIDATION COMMENTED OUT FOR CALCULATOR MODE
+    // 
+    // This app is a CAE CALCULATOR/ESTIMATOR tool, not an official CAE submission system.
+    // Transport companies use this to estimate their potential CAE value BEFORE hiring
+    // a "sujeto delegado" (accredited CAE consultant) to submit official requests.
+    // 
+    // The client validation logic below was designed for a B2B consulting model where
+    // the app acts as a "sujeto delegado" and can only process vehicles for registered
+    // clients. However, for a calculator tool, we should allow ANY vehicle to be analyzed
+    // as long as it meets the technical requirements (2+ valid ITV inspections).
+    // 
+    // REGULATORY CONTEXT (Real Decreto 36/2023):
+    // - Article 8.1: Only "sujetos obligados" or "sujetos delegados" can SUBMIT CAE requests
+    // - This restriction applies to OFFICIAL CAE REQUEST SUBMISSION, not calculations
+    // - Calculator tools can estimate CAE value without being a sujeto delegado
+    // 
+    // TO RE-ENABLE CLIENT VALIDATION (for B2B consulting model):
+    // 1. Uncomment the code block below
+    // 2. Populate clients list in dashboard_screen.dart:380
+    // 3. Get official "sujeto delegado" accreditation from Spanish authorities
+    // 4. Sign "Convenio CAE" agreements with transport company clients
+    // 
+    // DISABLED CODE - START
+    /*
     // STEP 1: Titularity check
     final String? titular = data['titular'];
     final String? cif = data['cif'];
@@ -268,6 +293,12 @@ class ITVProcessorService {
             diasEntre: diasEntre, kmItv: kmItv, km1Anio: km1Anio);
       }
     }
+    */
+    // DISABLED CODE - END
+    
+    // CALCULATOR MODE: Skip client validation, proceed directly to eligibility checks
+    // If vehicle has valid ITV data (2+ inspections), calculate CAE
+    return _checkEligibilityAndBuildRecord(data, comentarios, penultima, ultima, diasEntre, kmItv, km1Anio);
   }
   
   /// Calculate TRA020 fields from ITV inspections (Step 4)
