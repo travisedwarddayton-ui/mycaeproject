@@ -153,63 +153,187 @@ class GeminiPDFExtractor:
 
 ESQUEMA JSON REQUERIDO (exacto, sin campos extra):
 {
-  "matricula": "string",
-  "bastidor": "string",
-  "titular_actual": { "nombre": "string", "nif_cif": "string", "direccion": "string" },
-  "renting": { "es_renting": "boolean", "arrendador": "string o null", "arrendatario": "string o null" },
-  "datos_vehiculo": { "tipo_vehiculo": "string", "marca": "string", "modelo": "string", "fecha_matriculacion": "string (YYYY-MM-DD)", "masa_maxima_autorizada_kg": "number o null" },
-  "seguro": { "compania": "string", "numero_poliza": "string", "fecha_efecto": "string (YYYY-MM-DD)" },
-  "combustible": "Diesel | Gasolina | Híbrido | Eléctrico | Desconocido",
-  "historial_titulares": [ { "nombre": "string", "fecha_inicio": "string (YYYY-MM-DD)", "fecha_fin": "string (YYYY-MM-DD) o null" } ],
-  "bajas_post_2023": [ { "fecha": "string (YYYY-MM-DD)", "tipo": "string", "motivo": "string" } ],
-  "inspecciones_tecnicas": [ { "fecha": "string (YYYY-MM-DD)", "kilometros": "number o null", "resultado": "string", "fecha_limite": "string (YYYY-MM-DD) o null", "defectos": ["string"] o [] } ],
-  "lecturas_cuentakilometros": [ { "fecha": "string (YYYY-MM-DD)", "kilometros": "number", "origen": "string" } ]
+  "identificacion_documento": {
+    "codigo_seguro_verificacion": "string",
+    "fecha_hora_documento": "string (YYYY-MM-DDTHH:MM:SS)",
+    "canal_emision": "string",
+    "modelo_documento": "string",
+    "expediente": "string",
+    "solicitante": "string"
+  },
+
+  "vehiculo": {
+    "matricula": "string (REQUIRED, ALWAYS UPPERCASE)",
+    "bastidor": "string (VIN, exactly 17 characters or empty string)",
+    "marca": "string",
+    "modelo": "string",
+    "tipo_vehiculo": "string",
+    "servicio": "string",
+    "fecha_matriculacion": "string (YYYY-MM-DD)",
+    "fecha_primera_matriculacion": "string (YYYY-MM-DD or null)",
+    "domicilio_vehiculo": "string",
+    "masa_maxima_autorizada_kg": "number or null",
+    "masa_maxima_carga_kg": "number or null",
+    "masa_circulacion_kg": "number or null",
+    "tara_kg": "number or null",
+    "plazas": "number or null",
+    "plazas_pie": "number or null"
+  },
+
+  "titular_actual": {
+    "nombre": "string",
+    "tipo_persona": "Fisica | Juridica | Desconocido",
+    "nif_cif": "string or empty string",
+    "direccion": "string",
+    "cotitulares": ["string"]
+  },
+
+  "renting_arrendamiento": {
+    "es_renting": "boolean",
+    "tipo_contrato": "Renting | Alquiler sin conductor | Arrendamiento | null",
+    "arrendador": "string or null",
+    "arrendatario": "string or null",
+    "historial_arrendatarios": [
+      {
+        "nombre": "string",
+        "fecha_inicio": "string (YYYY-MM-DD)",
+        "fecha_fin": "string (YYYY-MM-DD or null)"
+      }
+    ]
+  },
+
+  "historial_titulares": [
+    {
+      "nombre": "string",
+      "fecha_inicio": "string (YYYY-MM-DD)",
+      "fecha_fin": "string (YYYY-MM-DD or null)"
+    }
+  ],
+
+  "estado_administrativo": {
+    "vehiculo_con_cargas": "boolean",
+    "cargas_gravamenes": [
+      {
+        "concepto": "string",
+        "fecha": "string (YYYY-MM-DD or null)",
+        "autoridad": "string or null"
+      }
+    ],
+    "bajas": [
+      {
+        "fecha": "string (YYYY-MM-DD)",
+        "tipo": "string",
+        "motivo": "string"
+      }
+    ],
+    "campanas_seguridad_pendientes": "boolean"
+  },
+
+  "seguro": {
+    "vehiculo_asegurado": "boolean",
+    "aseguradora": "string or empty string",
+    "numero_poliza": "string or empty string",
+    "fecha_efecto": "string (YYYY-MM-DD or null)"
+  },
+
+  "itv": {
+    "vigente": "boolean",
+    "fecha_caducidad": "string (YYYY-MM-DD or null)",
+    "historial_inspecciones": [
+      {
+        "fecha": "string (YYYY-MM-DD)",
+        "fecha_caducidad": "string (YYYY-MM-DD or null)",
+        "estacion_itv": "string or null",
+        "resultado": "string",
+        "kilometros": "number or null",
+        "defectos": [
+          "string (CODE + SEVERITY, e.g. '10.03 GRAVE')"
+        ]
+      }
+    ]
+  },
+
+  "kilometraje": {
+    "sin_historico": "boolean",
+    "lecturas": [
+      {
+        "fecha": "string (YYYY-MM-DD)",
+        "kilometros": "number",
+        "origen": "string"
+      }
+    ]
+  },
+
+  "combustible_y_emisiones": {
+    "combustible": "Diesel | Gasolina | Híbrido | Eléctrico | Desconocido",
+    "tipo_alimentacion": "string or null",
+    "nivel_emisiones": "string or null",
+    "normativa_euro": "string or null",
+    "emisiones_co2": "number or null",
+    "etiqueta_medioambiental": "string or null",
+    "categoria_vehiculo_electrico": "string or null"
+  },
+
+  "informacion_tecnica": {
+    "cilindrada_cc": "number or null",
+    "potencia_kw": "number or null",
+    "potencia_fiscal_cvf": "number or null",
+    "clasificacion_industria": "string or null",
+    "variante": "string or null",
+    "version": "string or null",
+    "homologacion": "string or null",
+    "dimensiones": {
+      "longitud_mm": "number or null",
+      "anchura_mm": "number or null",
+      "altura_mm": "number or null",
+      "distancia_ejes_mm": "number or null"
+    }
+  },
+
+  "rellamadas": [
+    {
+      "fecha_alta": "string (YYYY-MM-DD)",
+      "elementos_afectados": "string",
+      "referencia": "string"
+    }
+  ],
+
+  "reglas_extraccion": {
+    "fechas_formato": "YYYY-MM-DD",
+    "kilometros_entero": true,
+    "arrays_vacios_como": [],
+    "no_inferir": true,
+    "no_campos_extra": true
+  }
 }
 
-COMBUSTIBLE DETECTION (CRITICAL):
-- Search entire document for: "Diésel", "Diesel", "Gasolina", "Híbrido", "Eléctrico", "Gasóleo", "Hybrid", "BLUEHDI", "TDI", "E-TECH"
-- Assign "combustible" field accordingly
-- TRA010 elegible = true ONLY if combustible == "Diesel"
-
-REGLAS CRÍTICAS (OBLIGATORIAS):
-1. MATRÍCULA siempre en mayúsculas
-2. BASTIDOR = VIN completo de 17 caracteres
-3. RENTING: si aparece "Renting: Sí" o "Alquiler sin conductor" → es_renting = true
-4. Busca historial de titulares en TODAS las páginas
-5. Si dice cualquier variante de "sin histórico de kilometraje" → lecturas_cuentakilometros = []
-6. Defectos: incluye código + gravedad (ej: "10.03 GRAVE")
-7. Fechas: SIEMPRE YYYY-MM-DD
-8. Km: número entero sin puntos
-9. Arrays vacíos = [] nunca null
-10. Si no existe el campo → null (excepto arrays)
-
-Devuelve SOLO el JSON válido."""
+Devuelve SOLO el JSON válido siguiendo este esquema exactamente."""
     
     def _normalize_extracted_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Normalize and validate extracted data"""
         from datetime import datetime
         
-        # Ensure inspecciones_tecnicas is sorted newest first
-        if 'inspecciones_tecnicas' in data and data['inspecciones_tecnicas']:
+        # Sort ITV inspections (newest first)
+        if 'itv' in data and 'historial_inspecciones' in data['itv']:
             try:
-                data['inspecciones_tecnicas'].sort(
-                    key=lambda x: datetime.strptime(x['fecha'], '%Y-%m-%d'),
-                    reverse=True
-                )
-            except:
-                pass  # Keep original order if date parsing fails
-        
-        # Ensure lecturas_cuentakilometros is sorted newest first
-        if 'lecturas_cuentakilometros' in data and data['lecturas_cuentakilometros']:
-            try:
-                data['lecturas_cuentakilometros'].sort(
+                data['itv']['historial_inspecciones'].sort(
                     key=lambda x: datetime.strptime(x['fecha'], '%Y-%m-%d'),
                     reverse=True
                 )
             except:
                 pass
         
-        # Ensure historial_titulares is sorted newest first
+        # Sort kilometraje readings (newest first)
+        if 'kilometraje' in data and 'lecturas' in data['kilometraje']:
+            try:
+                data['kilometraje']['lecturas'].sort(
+                    key=lambda x: datetime.strptime(x['fecha'], '%Y-%m-%d'),
+                    reverse=True
+                )
+            except:
+                pass
+        
+        # Sort historial_titulares (newest first)
         if 'historial_titulares' in data and data['historial_titulares']:
             try:
                 data['historial_titulares'].sort(
@@ -219,53 +343,21 @@ Devuelve SOLO el JSON válido."""
             except:
                 pass
         
-        # Ensure required fields exist with correct defaults
-        required_fields = {
-            'matricula': None,
-            'bastidor': None,
-            'titular_actual': {'nombre': None, 'nif_cif': None, 'direccion': None},
-            'renting': {'es_renting': False, 'arrendador': None, 'arrendatario': None},
-            'datos_vehiculo': {
-                'tipo_vehiculo': None,
-                'marca': None,
-                'modelo': None,
-                'fecha_matriculacion': None,
-                'masa_maxima_autorizada_kg': None
-            },
-            'seguro': {'compania': None, 'numero_poliza': None, 'fecha_efecto': None},
-            'combustible': 'Desconocido',
-            'historial_titulares': [],
-            'bajas_post_2023': [],
-            'inspecciones_tecnicas': [],
-            'lecturas_cuentakilometros': []
-        }
-        
-        for field, default in required_fields.items():
-            if field not in data:
-                data[field] = default
+        # Sort historial_arrendatarios (newest first)
+        if 'renting_arrendamiento' in data and 'historial_arrendatarios' in data['renting_arrendamiento']:
+            try:
+                data['renting_arrendamiento']['historial_arrendatarios'].sort(
+                    key=lambda x: datetime.strptime(x['fecha_inicio'], '%Y-%m-%d'),
+                    reverse=True
+                )
+            except:
+                pass
         
         return data
     
     def _empty_result(self, error: str = None) -> Dict[str, Any]:
-        """Return empty result structure"""
+        """Return empty result structure with new schema"""
         return {
-            'matricula': None,
-            'bastidor': None,
-            'titular_actual': {'nombre': None, 'nif_cif': None, 'direccion': None},
-            'renting': {'es_renting': False, 'arrendador': None, 'arrendatario': None},
-            'datos_vehiculo': {
-                'tipo_vehiculo': None,
-                'marca': None,
-                'modelo': None,
-                'fecha_matriculacion': None,
-                'masa_maxima_autorizada_kg': None
-            },
-            'seguro': {'compania': None, 'numero_poliza': None, 'fecha_efecto': None},
-            'combustible': 'Desconocido',
-            'historial_titulares': [],
-            'bajas_post_2023': [],
-            'inspecciones_tecnicas': [],
-            'lecturas_cuentakilometros': [],
             'error': error
         }
 
