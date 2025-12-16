@@ -173,10 +173,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           int aValue = 0;
           int bValue = 0;
           
-          final aCae = a['cae_results'] as Map<String, dynamic>?;
-          final bCae = b['cae_results'] as Map<String, dynamic>?;
+          final aCae = a['caeCalculation'] as Map<String, dynamic>?; // ✅ FIX: Use consistent field name
+          final bCae = b['caeCalculation'] as Map<String, dynamic>?; // ✅ FIX: Use consistent field name
           
-          // Only process if cae_results contains actual measures (not just error status)
+          // Only process if caeCalculation contains actual measures (not just error status)
           if (aCae != null && !aCae.containsKey('eligible') && !aCae.containsKey('error')) {
             for (var measure in aCae.values) {
               if (measure is Map && measure['eligible'] != false) {
@@ -399,7 +399,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             'name': widget.userEmail.split('@')[0],
             'auth_method': 'google',
             'vehicle_data': record.extractedData, // Save ALL extracted fields
-            'cae_results': record.caeCalculation,
+            'caeCalculation': record.caeCalculation, // ✅ FIX: Use consistent field name
             'extracted_data': record.extractedData, // Save full Gemini extraction
           }),
         );
@@ -466,11 +466,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     double totalCarbonKg = 0.0;
     
     for (var lead in _userLeads) {
-      final caeResults = lead['cae_results'] as Map<String, dynamic>?;
+      final caeResults = lead['caeCalculation'] as Map<String, dynamic>?; // ✅ FIX: Use consistent field name
       final vehicleData = lead['vehicle_data'] as Map<String, dynamic>?;
       final tipo = vehicleData?['tipo'] ?? '';
       
-      // Only process if cae_results contains actual measures (not just error status)
+      // Only process if caeCalculation contains actual measures (not just error status)
       if (caeResults != null && caeResults.isNotEmpty && !caeResults.containsKey('eligible') && !caeResults.containsKey('error')) {
         bool hasEligible = false;
         for (var entry in caeResults.entries) {
@@ -1126,7 +1126,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               itemBuilder: (context, index) {
                 final lead = _userLeads[index];
                 final vehicleData = lead['vehicle_data'] as Map<String, dynamic>?;
-                final caeResults = lead['cae_results'] as Map<String, dynamic>?;
+                final caeResults = lead['caeCalculation'] as Map<String, dynamic>?; // ✅ FIX: Use consistent field name
                 final extractedData = lead['extracted_data'] as Map<String, dynamic>?;
                 
                 final matricula = vehicleData?['matricula'] ?? 'N/A';
@@ -1141,7 +1141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 double totalCarbon = 0.0;
                 String measureName = '';
                 
-                // Only process if cae_results contains actual measures
+                // Only process if caeCalculation contains actual measures
                 if (caeResults != null && caeResults.isNotEmpty && !caeResults.containsKey('eligible') && !caeResults.containsKey('error')) {
                   for (var entry in caeResults.entries) {
                     final measure = entry.value;

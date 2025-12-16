@@ -606,7 +606,7 @@ def save_lead():
         print(f"Name: {lead_data.get('name')}")
         print(f"Auth Method: {lead_data.get('auth_method')}")
         print(f"Vehicle: {lead_data.get('vehicle_data', {}).get('matricula', 'N/A')}")
-        print(f"CAE Results: {list(lead_data.get('cae_results', {}).keys())}")
+        print(f"CAE Calculation: {list(lead_data.get('caeCalculation', {}).keys())}")  # ✅ FIX: Use consistent field name
         print(f"Status: {lead_data.get('status')}")
         print(f"Database: {DB_TYPE.upper()}")
         print("=" * 80)
