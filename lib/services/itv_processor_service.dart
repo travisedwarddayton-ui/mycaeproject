@@ -302,6 +302,30 @@ class ITVProcessorService {
   }
   
   /// Calculate TRA020 fields from ITV inspections (Step 4)
+  /// Get industry standard annual kilometers by vehicle type
+  int _getStandardAnnualKm(String? tipo) {
+    if (tipo == null) return 30000; // Conservative default
+    
+    final tipoLower = tipo.toLowerCase();
+    
+    // Commercial vehicles - higher annual usage
+    if (tipoLower.contains('furgoneta')) return 35000;
+    if (tipoLower.contains('camión') || tipoLower.contains('camion')) return 50000;
+    if (tipoLower.contains('tractora')) return 80000;
+    if (tipoLower.contains('rigido') || tipoLower.contains('rígido')) return 60000;
+    
+    // Buses - high usage
+    if (tipoLower.contains('autobús') || tipoLower.contains('autobus')) return 45000;
+    
+    // Passenger vehicles - moderate usage
+    if (tipoLower.contains('turismo')) return 20000;
+    if (tipoLower.contains('taxi')) return 40000;
+    if (tipoLower.contains('vtc')) return 45000;
+    
+    // Default: moderate commercial usage
+    return 30000;
+  }
+  
   /// Returns: penultima, ultima, diasEntre, kmItv, km1Anio
   Map<String, dynamic> _calculateTRA020Fields(Map<String, dynamic> data, List<InspeccionITV> inspecciones) {
     // Sort inspections by date (oldest first) for chronological processing
@@ -336,15 +360,62 @@ class ITVProcessorService {
     
     print('🔍 DEBUG: Valid inspections found: ${validInspections.length}');
     
+    // CUSTOMER-FACING FALLBACK: Use intelligent estimation for single inspection
     if (validInspections.length < 2) {
-      print('❌ DEBUG: Not enough valid inspections (need 2, found ${validInspections.length})');
+      print('⚠️ DEBUG: Only ${validInspections.length} inspection(s) - using intelligent estimation');
+      
+      if (validInspections.length == 1) {
+        // Use vehicle registration date + current inspection to estimate annual km
+        final ultima = validInspections[0];
+        final fechaMatriculacion = data['fecha_matriculacion'] as DateTime?;
+        
+        if (fechaMatriculacion != null && ultima.km > 0) {
+          // Calculate days since registration
+          final daysSinceRegistration = ultima.fecha.difference(fechaMatriculacion).inDays;
+          
+          if (daysSinceRegistration > 0) {
+            // Estimate annual km based on total km / years since registration
+            final km1Anio = ((ultima.km / daysSinceRegistration) * 365).round();
+            
+            print('✅ DEBUG: Estimated km1Anio using registration date: $km1Anio km/year');
+            print('   Total km: ${ultima.km}, Days since registration: $daysSinceRegistration');
+            
+            return {
+              'penultima': null,
+              'ultima': ultima,
+              'diasEntre': daysSinceRegistration,
+              'kmItv': ultima.km,
+              'km1Anio': km1Anio,
+              'comentarios': 'Estimación basada en fecha de matriculación',
+            };
+          }
+        }
+        
+        // Fallback: Use industry standard annual km for vehicle type
+        final tipoVehiculo = data['tipo'] as String?;
+        final standardKm = _getStandardAnnualKm(tipoVehiculo);
+        
+        print('⚠️ DEBUG: Using industry standard annual km: $standardKm for tipo: $tipoVehiculo');
+        
+        return {
+          'penultima': null,
+          'ultima': ultima,
+          'diasEntre': 365,
+          'kmItv': standardKm,
+          'km1Anio': standardKm,
+          'comentarios': 'Estimación basada en uso estándar del sector',
+        };
+      }
+      
+      // No inspections at all - return null
+      print('❌ DEBUG: No valid inspections found');
       return {
         'penultima': null,
         'ultima': null,
         'diasEntre': null,
         'kmItv': null,
         'km1Anio': null,
-        'comentarios': 'Sin dos lecturas ITV favorables crecientes',
+        'comentarios': 'Sin lecturas ITV',
       };
     }
     
