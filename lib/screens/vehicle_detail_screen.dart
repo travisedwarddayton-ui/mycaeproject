@@ -309,9 +309,16 @@ class VehicleDetailScreen extends StatelessWidget {
       for (var entry in caeResults.entries) {
         final measure = entry.value;
         if (measure is Map && measure['eligible'] != false) {
-        // EUR totals
-        totalMin += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
-        totalMax += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+        // EUR totals - use lifetime values for TRA050, annual for others
+        if (entry.key == 'TRA050') {
+          // TRA050: Use TOTAL lifetime EUR values (eur_min/eur_max)
+          totalMin += (measure['eur_min'] as num?)?.toInt() ?? 0;
+          totalMax += (measure['eur_max'] as num?)?.toInt() ?? 0;
+        } else {
+          // TRA020/TRA010: Use annual EUR values
+          totalMin += (measure['eur_anual_min'] as num?)?.toInt() ?? 0;
+          totalMax += (measure['eur_anual_max'] as num?)?.toInt() ?? 0;
+        }
         
         // CAE totals
         if (entry.key == 'TRA050' && measure['cae_total'] != null) {
