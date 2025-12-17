@@ -236,6 +236,15 @@ ESQUEMA JSON REQUERIDO (exacto, sin campos extra):
     "fecha_efecto": "string (YYYY-MM-DD or null)"
   },
 
+  INSTRUCCIONES CRÍTICAS PARA ITV:
+  - Extrae TODAS las inspecciones de la tabla "HISTORIAL DE INSPECCIONES TÉCNICAS"
+  - NO omitas inspecciones con campos vacíos (--- o sin datos)
+  - Si Estación muestra "---", usa null
+  - Si Kilómetros muestra "---" o está vacío, usa null
+  - Las inspecciones de matriculación (primera inspección) suelen tener datos incompletos
+  - CADA FILA de la tabla de inspecciones DEBE ser extraída
+  - Incluye inspecciones con fecha_matriculacion incluso sin kilometros
+
   "itv": {
     "vigente": "boolean",
     "fecha_caducidad": "string (YYYY-MM-DD or null)",
