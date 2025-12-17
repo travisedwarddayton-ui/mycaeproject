@@ -398,7 +398,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
             'email': widget.userEmail,
             'name': widget.userEmail.split('@')[0],
             'auth_method': 'google',
-            'vehicle_data': record.extractedData, // Save ALL extracted fields
+            'vehicle_data': {
+              // ✅ FIX: Create flat structure from ITVRecord fields for dashboard display
+              'matricula': record.matricula,
+              'marca': record.marca,
+              'modelo': record.modelo,
+              'tipo': record.tipoVehiculo,
+              'bastidor': record.bastidor,
+              'titular': record.titular,
+              'cif': record.cif,
+              'fecha_matriculacion': record.fechaMatriculacion?.toIso8601String(),
+              'mma': record.mma,
+              'servicio': record.servicio,
+            },
             'caeCalculation': record.caeCalculation, // ✅ FIX: Use consistent field name
             'extracted_data': record.extractedData, // Save full Gemini extraction
           }),
@@ -468,7 +480,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     for (var lead in _userLeads) {
       final caeResults = lead['caeCalculation'] as Map<String, dynamic>?; // ✅ FIX: Use consistent field name
       final vehicleData = lead['vehicle_data'] as Map<String, dynamic>?;
-      final tipo = vehicleData?['tipo'] ?? '';
+      // ✅ FIX: Read from nested structure (backward compatible)
+      final tipo = vehicleData?['vehiculo']?['tipo'] ?? vehicleData?['tipo'] ?? '';
       
       // Only process if caeCalculation contains actual measures (not just error status)
       if (caeResults != null && caeResults.isNotEmpty && !caeResults.containsKey('eligible') && !caeResults.containsKey('error')) {
@@ -1129,10 +1142,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 final caeResults = lead['caeCalculation'] as Map<String, dynamic>?; // ✅ FIX: Use consistent field name
                 final extractedData = lead['extracted_data'] as Map<String, dynamic>?;
                 
-                final matricula = vehicleData?['matricula'] ?? 'N/A';
-                final tipo = vehicleData?['tipo'] ?? 'VEHÍCULO';
+                // ✅ FIX: Read from nested structure (backward compatible with flat)
+                final matricula = vehicleData?['vehiculo']?['matricula'] ?? vehicleData?['matricula'] ?? 'N/A';
+                final tipo = vehicleData?['vehiculo']?['tipo'] ?? vehicleData?['tipo'] ?? 'VEHÍCULO';
                 final traCode = _getTraCode(caeResults ?? {});
-                final fecha = vehicleData?['fecha_matriculacion'] ?? '';
+                final fecha = vehicleData?['vehiculo']?['fecha_matriculacion'] ?? vehicleData?['fecha_matriculacion'] ?? '';
                 
                 // Calculate all KPIs: EUR, CAE, Carbon
                 int minValue = 0;
