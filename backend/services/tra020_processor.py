@@ -44,24 +44,27 @@ class TRA020Processor:
     def process_vehicle(self, vehicle: TRA020Vehicle) -> TRA020Result:
         """
         Process a single vehicle through all TRA020 business rules
+        Collects ALL rule violations instead of stopping at first failure
         
         Args:
             vehicle: TRA020Vehicle instance with all data
         
         Returns:
-            TRA020Result with calculations or ineligibility reason
+            TRA020Result with calculations or all ineligibility reasons
         """
         print(f"\n🔍 Processing vehicle: {vehicle.matricula}")
+        
+        violations = []  # Collect all rule violations
         
         # BR-001: Check client ownership
         eligible, reason = self._check_ownership(vehicle)
         if not eligible:
-            return self._ineligible_result(vehicle, reason)
+            violations.append(f"BR-001: {reason}")
         
         # BR-002: Check renting status and requirements
         eligible, reason = self._check_renting(vehicle)
         if not eligible:
-            return self._ineligible_result(vehicle, reason)
+            violations.append(f"BR-002: {reason}")
         
         # BR-004: Check post-2023 ownership changes and BAJAS
         bajas_comment = self._check_bajas_post_2023(vehicle)
@@ -71,9 +74,17 @@ class TRA020Processor:
         
         if len(valid_inspections) < 2:
             reason = f"Insuficientes inspecciones válidas (necesario: 2, encontradas: {len(valid_inspections)})"
-            return self._ineligible_result(vehicle, reason)
+            violations.append(f"BR-005: {reason}")
         
-        # BR-007: Calculate distances
+        # If ANY violations exist, return ineligible with all reasons
+        if violations:
+            combined_reason = "; ".join(violations)
+            print(f"❌ {vehicle.matricula}: Not eligible - {len(violations)} violation(s)")
+            for v in violations:
+                print(f"   - {v}")
+            return self._ineligible_result(vehicle, combined_reason)
+        
+        # BR-007: Calculate distances (only if no violations)
         try:
             result = self._calculate_distances(vehicle, valid_inspections, bajas_comment)
             print(f"✅ {vehicle.matricula}: Eligible - km 1 año = {result.km_1_anio:.2f}")
@@ -103,8 +114,16 @@ class TRA020Processor:
                 print(f"  ✓ BR-001: Currently rented by client ({vehicle.arrendatario_actual})")
                 return True, ""
         
-        print(f"  ✗ BR-001: Not owned or rented by client")
-        return False, "El vehículo no es susceptible de generar CAEs"
+        # Build specific rejection reason with owner/renter name
+        owner = vehicle.titular_actual_nombre or vehicle.titular_actual_nif_cif or "Desconocido"
+        
+        if vehicle.es_renting and vehicle.arrendatario_actual:
+            reason = f"Arrendatario no autorizado: {vehicle.arrendatario_actual}"
+        else:
+            reason = f"Titular no autorizado: {owner}"
+        
+        print(f"  ✗ BR-001: {reason}")
+        return False, reason
     
     def _check_renting(self, vehicle: TRA020Vehicle) -> Tuple[bool, str]:
         """
@@ -128,7 +147,7 @@ class TRA020Processor:
         
         if not client_rentals:
             print(f"  ✗ BR-002b: No client rental periods found")
-            return False, "El vehículo no es susceptible de generar CAEs"
+            return False, "Sin periodos de renting para cliente autorizado"
         
         # Check if any client rental period meets 14-month requirement
         for period in client_rentals:
