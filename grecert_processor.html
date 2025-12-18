@@ -501,6 +501,9 @@
         
         // Process all files
         processBtn.addEventListener('click', async () => {
+            console.log('🎬 Process button clicked!');
+            console.log(`📁 Files to process: ${uploadedFiles.length}`);
+            
             processBtn.disabled = true;
             clearBtn.disabled = true;
             progressBar.style.display = 'block';
@@ -512,13 +515,18 @@
                 .map(s => s.trim())
                 .filter(s => s.length > 0);
             
+            console.log(`👥 Client list: ${clientList.join(', ')}`);
+            
             if (clientList.length === 0) {
+                console.error('❌ No clients provided!');
                 alert('Please enter at least one client identifier');
                 processBtn.disabled = false;
                 clearBtn.disabled = false;
                 progressBar.style.display = 'none';
                 return;
             }
+            
+            console.log(`▶️ Starting processing of ${uploadedFiles.length} files...`);
             
             const total = uploadedFiles.length;
             let processed = 0;
@@ -531,15 +539,23 @@
                 
                 try {
                     // Step 1: Extract PDF with Gemini
-                    console.log(`📄 Starting extraction for: ${item.file.name}`);
+                    console.log(`📄 Starting extraction for: ${item.file.name} (${(item.file.size / 1024).toFixed(1)} KB)`);
                     const formData = new FormData();
                     formData.append('pdf', item.file);
                     
                     console.log(`🔗 Calling API: ${API_URL}/api/extract-pdf`);
+                    
+                    // Add timeout (2 minutes for PDF extraction)
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), 120000);
+                    
                     const extractResponse = await fetch(`${API_URL}/api/extract-pdf`, {
                         method: 'POST',
-                        body: formData
+                        body: formData,
+                        signal: controller.signal
                     });
+                    
+                    clearTimeout(timeout);
                     
                     console.log(`📡 Extract response status: ${extractResponse.status}`);
                     
@@ -610,8 +626,18 @@
                     
                 } catch (error) {
                     console.error('❌ Processing error:', error);
+                    console.error('❌ Error stack:', error.stack);
                     item.status = 'error';
-                    item.error = error.message;
+                    item.error = error.message || 'Unknown error occurred';
+                    
+                    // Show user-friendly error
+                    if (error.message.includes('Failed to fetch')) {
+                        item.error = 'Cannot connect to backend - check if backend is running';
+                    } else if (error.message.includes('CORS')) {
+                        item.error = 'CORS error - backend configuration issue';
+                    } else if (error.message.includes('Network')) {
+                        item.error = 'Network error - check your connection';
+                    }
                 }
                 
                 processed++;
