@@ -393,7 +393,7 @@ google-generativeai==latest
 #### Environment Variables
 ```bash
 # Database
-MONGODB_URI=mongodb://fireuser:...@345e34bc-0607-44e9-9083-6ccebc9ca213.europe-west4.firestore.goog:443/cae-express-tra020?...
+MONGODB_URI=REDACTED_DB_URI
 MONGODB_DB=cae-express-tra020
 
 # Redis (optional)

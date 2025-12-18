@@ -282,9 +282,10 @@ String generateComment(VehicleData data) {
 
 **Required Environment**:
 ```
-MONGODB_URI=mongodb://fireuser:...
-GEMINI_API_KEY=...
+MONGODB_URI=REDACTED_DB_URI
+GEMINI_API_KEY=your_gemini_api_key_here
 REDIS_HOST=redis-17420.c328.europe-west3-1.gce.cloud.redislabs.com
+REDIS_PASSWORD=REDACTED_REDIS_CRED
 ```
 
 **Impact**: Cannot process real PDFs or persist data

@@ -393,19 +393,21 @@ Action: Request clarification on TRA050 scope
 
 ### External Services Required
 1. **Gemini API**
-   - API Key: `GEMINI_API_KEY`
+   - API Key: `GEMINI_API_KEY` (get from https://makersuite.google.com/app/apikey)
    - Model: `gemini-2.5-pro`
    - Rate limits: Check quotas
 
-2. **MongoDB**
-   - Connection string provided in requirements
+2. **MongoDB (Firestore MongoDB API)**
+   - Connection: `REDACTED_DB_URI`
    - Database: `cae-express-tra020`
    - Collection: `leads`
+   - Note: Must use `retryWrites=false` (Firestore limitation)
 
 3. **Redis** (Optional for caching)
    - Host: `redis-17420.c328.europe-west3-1.gce.cloud.redislabs.com`
-   - Port: 17420
-   - Password: Provided in requirements
+   - Port: `17420`
+   - Password: `REDACTED_REDIS_CRED`
+   - Database: `0`
 
 ### Development Environment
 - Flutter 3.24+
