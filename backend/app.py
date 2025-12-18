@@ -20,10 +20,10 @@ load_dotenv()
 # Initialize Flask app
 app = Flask(__name__)
 
-# Configure CORS - Allow all origins for development
+# Configure CORS - Allow all origins for all routes in development
 CORS(app, 
      resources={
-         r"/api/*": {
+         r"/*": {
              "origins": "*",
              "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
              "allow_headers": ["Content-Type", "Authorization"],
