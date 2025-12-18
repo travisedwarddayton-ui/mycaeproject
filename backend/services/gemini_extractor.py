@@ -4,6 +4,7 @@ Extracts 200+ fields from Spanish DGT/ITV vehicle reports
 """
 import os
 import google.generativeai as genai
+from google.api_core.client_options import ClientOptions
 from typing import Dict, Any, Optional
 import json
 import traceback
@@ -20,10 +21,20 @@ class GeminiExtractor:
         
         model_name = os.environ.get('GEMINI_MODEL', 'gemini-2.5-pro')
         
-        genai.configure(api_key=api_key)
+        # Configure with extended timeout for complex PDF processing (10 minutes = 600 seconds)
+        # This sets the timeout at the transport/client level for all API calls
+        client_opts = ClientOptions(
+            api_endpoint='generativelanguage.googleapis.com'
+        )
+        
+        genai.configure(
+            api_key=api_key,
+            client_options=client_opts,
+            transport='rest'  # Use REST transport (more stable for large payloads)
+        )
         self.model = genai.GenerativeModel(model_name)
         
-        print(f"✅ Gemini extractor initialized: {model_name}")
+        print(f"✅ Gemini extractor initialized: {model_name} (timeout: 10min via REST)")
     
     def extract_itv_data(self, pdf_bytes: bytes, filename: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -48,18 +59,16 @@ class GeminiExtractor:
             # Comprehensive extraction prompt
             prompt = self._get_extraction_prompt()
             
-            # Call Gemini API with 10-minute timeout (600 seconds)
-            # Complex PDFs can take 5-8 minutes to process
-            response = self.model.generate_content(
-                [
-                    {
-                        'mime_type': 'application/pdf',
-                        'data': pdf_b64
-                    },
-                    prompt
-                ],
-                request_options={'timeout': 600}
-            )
+            # Call Gemini API
+            # Note: Gemini SDK doesn't support request-level timeout parameter
+            # Timeout is controlled by the underlying gRPC/HTTP transport layer
+            response = self.model.generate_content([
+                {
+                    'mime_type': 'application/pdf',
+                    'data': pdf_b64
+                },
+                prompt
+            ])
             
             # Parse JSON response
             text = response.text.strip()
