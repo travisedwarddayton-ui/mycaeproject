@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRA020 Test Interface</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+        
+        .status {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        
+        .status.online {
+            background: #10b981;
+            color: white;
+        }
+        
+        .status.offline {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .card {
+            background: white;
+            border-radius: 10px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        .card h2 {
+            color: #333;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #555;
+        }
+        
+        input[type="text"],
+        input[type="number"],
+        textarea {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus,
+        textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        textarea {
+            min-height: 150px;
+            font-family: 'Courier New', monospace;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .result {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding: 15px;
+            margin-top: 15px;
+            border-radius: 5px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        
+        .result pre {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+        }
+        
+        .success {
+            border-left-color: #10b981;
+            background: #ecfdf5;
+        }
+        
+        .error {
+            border-left-color: #ef4444;
+            background: #fef2f2;
+        }
+        
+        .table-result {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+        
+        .table-result th,
+        .table-result td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        
+        .table-result th {
+            background: #667eea;
+            color: white;
+            font-weight: bold;
+        }
+        
+        .table-result tr:hover {
+            background: #f8f9fa;
+        }
+        
+        .eligible {
+            color: #10b981;
+            font-weight: bold;
+        }
+        
+        .not-eligible {
+            color: #ef4444;
+            font-weight: bold;
+        }
+        
+        .endpoint-list {
+            list-style: none;
+            padding: 0;
+        }
+        
+        .endpoint-list li {
+            padding: 10px;
+            margin-bottom: 10px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .method {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 12px;
+            margin-right: 10px;
+        }
+        
+        .method.post {
+            background: #3b82f6;
+            color: white;
+        }
+        
+        .method.get {
+            background: #10b981;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🚛 TRA020 Test Interface</h1>
+            <p>Backend API: <code id="apiUrl"></code></p>
+            <p>Status: <span class="status" id="status">Checking...</span></p>
+        </div>
+
+        <div class="card">
+            <h2>📡 Available Endpoints</h2>
+            <ul class="endpoint-list">
+                <li><span class="method get">GET</span> /health</li>
+                <li><span class="method post">POST</span> /api/extract-pdf</li>
+                <li><span class="method post">POST</span> /api/tra020/process</li>
+                <li><span class="method post">POST</span> /api/tra020/batch</li>
+                <li><span class="method get">GET</span> /api/processor/all-leads</li>
+            </ul>
+        </div>
+
+        <div class="card">
+            <h2>🧪 Test TRA020 Processing</h2>
+            <form id="testForm">
+                <div class="form-group">
+                    <label>Client NIF/CIF:</label>
+                    <input type="text" id="clientNif" value="B12345678" placeholder="e.g., B12345678">
+                    <small style="color: #666;">Cliente que debe estar en la lista maestra</small>
+                </div>
+
+                <div class="form-group">
+                    <label>Test Vehicle Data (JSON):</label>
+                    <textarea id="vehicleData" placeholder="Paste vehicle_data JSON here...">{
+  "vehiculo": {
+    "matricula": "1234ABC",
+    "bastidor": "VF1234567890123AB",
+    "marca": "MERCEDES-BENZ",
+    "modelo": "ACTROS",
+    "tipo_vehiculo": "CAMION RIGIDO",
+    "masa_maxima_autorizada_kg": 26000,
+    "fecha_matriculacion": "2018-03-15"
+  },
+  "titular_actual": {
+    "nombre": "TRANSPORTES SA",
+    "tipo_persona": "Juridica",
+    "nif_cif": "B12345678",
+    "direccion": "Calle Ejemplo 123, Madrid"
+  },
+  "renting_arrendamiento": {
+    "es_renting": false,
+    "tipo_contrato": null,
+    "arrendador": null,
+    "arrendatario": null,
+    "historial_arrendatarios": []
+  },
+  "historial_titulares": [
+    {
+      "nombre": "TRANSPORTES SA",
+      "fecha_inicio": "2020-01-01",
+      "fecha_fin": null
+    }
+  ],
+  "estado_administrativo": {
+    "vehiculo_con_cargas": false,
+    "cargas_gravamenes": [],
+    "bajas": [],
+    "campanas_seguridad_pendientes": false
+  },
+  "itv": {
+    "vigente": true,
+    "fecha_caducidad": "2026-11-15",
+    "historial_inspecciones": [
+      {
+        "fecha": "2025-11-15",
+        "fecha_caducidad": "2026-11-15",
+        "estacion_itv": "ITV MADRID",
+        "resultado": "FAVORABLE",
+        "kilometros": 125000,
+        "defectos": []
+      },
+      {
+        "fecha": "2024-11-10",
+        "fecha_caducidad": "2025-11-10",
+        "estacion_itv": "ITV MADRID",
+        "resultado": "FAVORABLE",
+        "kilometros": 100000,
+        "defectos": []
+      },
+      {
+        "fecha": "2023-11-05",
+        "fecha_caducidad": "2024-11-05",
+        "estacion_itv": "ITV MADRID",
+        "resultado": "FAVORABLE",
+        "kilometros": 75000,
+        "defectos": []
+      }
+    ]
+  },
+  "kilometraje": {
+    "sin_historico": false,
+    "lecturas": []
+  },
+  "combustible_y_emisiones": {
+    "combustible": "Diesel",
+    "tipo_alimentacion": "Diesel",
+    "nivel_emisiones": "EURO 6",
+    "normativa_euro": "EURO 6"
+  },
+  "informacion_tecnica": {
+    "cilindrada_cc": 12800,
+    "potencia_kw": 350
+  },
+  "rellamadas": [],
+  "seguro": {
+    "vehiculo_asegurado": true,
+    "aseguradora": "MAPFRE",
+    "numero_poliza": "12345"
+  },
+  "identificacion_documento": {
+    "codigo_seguro_verificacion": "ABC123"
+  }
+}</textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>International KM (km_int):</label>
+                    <input type="number" id="kmInt" value="0" placeholder="0">
+                    <small style="color: #666;">Kilómetros internacionales del tacógrafo</small>
+                </div>
+
+                <button type="submit" id="submitBtn">🚀 Process Vehicle</button>
+            </form>
+
+            <div id="result"></div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://5061-irb7spfrxfrcjueit418h-583b4d74.sandbox.novita.ai';
+        
+        document.getElementById('apiUrl').textContent = API_URL;
+
+        // Check backend health
+        async function checkHealth() {
+            try {
+                const response = await fetch(`${API_URL}/health`);
+                const data = await response.json();
+                
+                const statusEl = document.getElementById('status');
+                if (data.status === 'healthy') {
+                    statusEl.textContent = '🟢 Online';
+                    statusEl.className = 'status online';
+                } else {
+                    statusEl.textContent = '🟡 Degraded';
+                    statusEl.className = 'status online';
+                }
+            } catch (error) {
+                const statusEl = document.getElementById('status');
+                statusEl.textContent = '🔴 Offline';
+                statusEl.className = 'status offline';
+            }
+        }
+
+        // Test TRA020 processing
+        document.getElementById('testForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const submitBtn = document.getElementById('submitBtn');
+            const resultDiv = document.getElementById('result');
+            
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Processing...';
+            resultDiv.innerHTML = '';
+            
+            try {
+                // Parse vehicle data
+                const vehicleDataStr = document.getElementById('vehicleData').value;
+                const vehicleData = JSON.parse(vehicleDataStr);
+                
+                const clientNif = document.getElementById('clientNif').value;
+                const kmInt = parseInt(document.getElementById('kmInt').value) || 0;
+                
+                // Call TRA020 API
+                const response = await fetch(`${API_URL}/api/tra020/process`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        vehicle_data: vehicleData,
+                        client_nif: clientNif,
+                        km_int: kmInt
+                    })
+                });
+                
+                const result = await response.json();
+                
+                // Display result
+                if (result.success) {
+                    const r = result.result;
+                    const isEligible = result.eligible;
+                    
+                    resultDiv.className = 'result success';
+                    resultDiv.innerHTML = `
+                        <h3>${isEligible ? '✅ ELIGIBLE' : '❌ NOT ELIGIBLE'}</h3>
+                        <table class="table-result">
+                            <tr>
+                                <th>Campo</th>
+                                <th>Valor</th>
+                            </tr>
+                            <tr>
+                                <td><strong>Matrícula</strong></td>
+                                <td>${r.Matrícula || '-'}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Fecha penúltima</strong></td>
+                                <td>${r['Fecha penúlti'] || '-'}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Lectura penúltima</strong></td>
+                                <td>${r['Lectura k']?.toLocaleString('es-ES') || '-'} km</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Fecha última</strong></td>
+                                <td>${r['Fecha últ'] || '-'}</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Lectura última</strong></td>
+                                <td>${r['Lectura k_2']?.toLocaleString('es-ES') || '-'} km</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Días entre</strong></td>
+                                <td>${r['Días entre'] || '-'} días</td>
+                            </tr>
+                            <tr>
+                                <td><strong>km ITVs</strong></td>
+                                <td>${r['km ITVs']?.toLocaleString('es-ES') || '-'} km</td>
+                            </tr>
+                            <tr style="background: #f0f9ff;">
+                                <td><strong>km 1 año</strong></td>
+                                <td><strong>${r['km 1 año']?.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2}) || '-'} km/año</strong></td>
+                            </tr>
+                            <tr>
+                                <td><strong>km int</strong></td>
+                                <td>${r['km int'] || 0} km</td>
+                            </tr>
+                            <tr style="background: #f0fdf4;">
+                                <td><strong>km nac</strong></td>
+                                <td><strong>${r['km nac']?.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2}) || '-'} km/año</strong></td>
+                            </tr>
+                            <tr>
+                                <td><strong>Comentarios</strong></td>
+                                <td>${r.Comentarios || '(ninguno)'}</td>
+                            </tr>
+                        </table>
+                        
+                        <h4 style="margin-top: 20px;">Raw JSON Response:</h4>
+                        <pre>${JSON.stringify(result, null, 2)}</pre>
+                    `;
+                } else {
+                    resultDiv.className = 'result error';
+                    resultDiv.innerHTML = `
+                        <h3>❌ Error</h3>
+                        <pre>${JSON.stringify(result, null, 2)}</pre>
+                    `;
+                }
+            } catch (error) {
+                resultDiv.className = 'result error';
+                resultDiv.innerHTML = `
+                    <h3>❌ Error</h3>
+                    <p>${error.message}</p>
+                    <pre>${error.stack}</pre>
+                `;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '🚀 Process Vehicle';
+            }
+        });
+
+        // Check health on load
+        checkHealth();
+        setInterval(checkHealth, 30000); // Check every 30 seconds
+    </script>
+</body>
+</html>
