@@ -4,11 +4,16 @@ Extracts 200+ fields from Spanish DGT/ITV vehicle reports
 """
 import os
 import google.generativeai as genai
-from google.api_core.client_options import ClientOptions
 from typing import Dict, Any, Optional
 import json
 import traceback
 import base64
+
+# Set default timeout for all requests made by the SDK
+# This affects the underlying requests/urllib3 used by google-api-core
+import socket
+original_socket_timeout = socket.getdefaulttimeout()
+socket.setdefaulttimeout(300)  # 5 minutes = 300 seconds
 
 
 class GeminiExtractor:
@@ -21,20 +26,12 @@ class GeminiExtractor:
         
         model_name = os.environ.get('GEMINI_MODEL', 'gemini-2.5-pro')
         
-        # Configure with extended timeout for complex PDF processing (10 minutes = 600 seconds)
-        # This sets the timeout at the transport/client level for all API calls
-        client_opts = ClientOptions(
-            api_endpoint='generativelanguage.googleapis.com'
-        )
-        
-        genai.configure(
-            api_key=api_key,
-            client_options=client_opts,
-            transport='rest'  # Use REST transport (more stable for large payloads)
-        )
+        # Configure Gemini API
+        # Timeout is set at module level (socket.setdefaulttimeout = 300s = 5 minutes)
+        genai.configure(api_key=api_key, transport='rest')
         self.model = genai.GenerativeModel(model_name)
         
-        print(f"✅ Gemini extractor initialized: {model_name} (timeout: 10min via REST)")
+        print(f"✅ Gemini extractor initialized: {model_name} (timeout: 5min via socket)")
     
     def extract_itv_data(self, pdf_bytes: bytes, filename: Optional[str] = None) -> Dict[str, Any]:
         """
