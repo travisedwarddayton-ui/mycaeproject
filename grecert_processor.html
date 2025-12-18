@@ -532,9 +532,18 @@
             const total = uploadedFiles.length;
             let processed = 0;
             
-            // Process each file
+            // Process each file - only process files that haven't been processed yet
             for (let i = 0; i < uploadedFiles.length; i++) {
                 const item = uploadedFiles[i];
+                
+                // Skip files that have already been processed successfully
+                if (item.status === 'success') {
+                    console.log(`⏭️ Skipping already processed file: ${item.file.name}`);
+                    processedResults.push(item.result);
+                    processed++;
+                    continue;
+                }
+                
                 item.status = 'processing';
                 renderFileList();
                 
@@ -790,17 +799,28 @@
             try {
                 console.log('🏥 Checking backend health...');
                 const response = await fetch(`${API_URL}/health`);
+                
                 if (response.ok) {
                     const data = await response.json();
                     console.log('✅ Backend is healthy:', data);
                     console.log('   - MongoDB:', data.services.mongodb);
                     console.log('   - Gemini:', data.services.gemini);
+                    if (data.services.database_stats) {
+                        console.log(`   - Total leads: ${data.services.database_stats.total_leads}`);
+                    }
+                } else if (response.status === 503) {
+                    console.warn('⚠️ Backend is starting up or MongoDB temporarily unavailable (503)');
+                    console.warn('   This is usually temporary - the system can still process PDFs');
+                    console.warn('   Retrying in 5 seconds...');
+                    setTimeout(checkBackendHealth, 5000);
                 } else {
                     console.error('❌ Backend health check failed:', response.status);
                 }
             } catch (error) {
                 console.error('❌ Cannot reach backend:', error.message);
                 console.error('   Make sure backend is running at:', API_URL);
+                console.warn('   Retrying in 10 seconds...');
+                setTimeout(checkBackendHealth, 10000);
             }
         }
         
