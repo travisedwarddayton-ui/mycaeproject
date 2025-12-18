@@ -20,11 +20,17 @@ load_dotenv()
 # Initialize Flask app
 app = Flask(__name__)
 
-# Configure CORS
-cors_origins = os.environ.get('CORS_ORIGINS', '*')
-if cors_origins != '*':
-    cors_origins = cors_origins.split(',')
-CORS(app, origins=cors_origins, supports_credentials=True)
+# Configure CORS - Allow all origins for development
+CORS(app, 
+     resources={
+         r"/api/*": {
+             "origins": "*",
+             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+             "allow_headers": ["Content-Type", "Authorization"],
+             "expose_headers": ["Content-Type"],
+             "supports_credentials": False
+         }
+     })
 
 # Initialize services
 db = get_database()
