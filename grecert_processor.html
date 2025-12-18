@@ -412,6 +412,9 @@
     <script>
         const API_URL = 'https://5061-irb7spfrxfrcjueit418h-583b4d74.sandbox.novita.ai';
         
+        console.log('🚀 Grecert TRA020 Processor initialized');
+        console.log('🔗 Backend API:', API_URL);
+        
         let uploadedFiles = [];
         let processedResults = [];
         
@@ -528,22 +531,30 @@
                 
                 try {
                     // Step 1: Extract PDF with Gemini
+                    console.log(`📄 Starting extraction for: ${item.file.name}`);
                     const formData = new FormData();
                     formData.append('pdf', item.file);
                     
+                    console.log(`🔗 Calling API: ${API_URL}/api/extract-pdf`);
                     const extractResponse = await fetch(`${API_URL}/api/extract-pdf`, {
                         method: 'POST',
                         body: formData
                     });
                     
+                    console.log(`📡 Extract response status: ${extractResponse.status}`);
+                    
                     if (!extractResponse.ok) {
-                        throw new Error('PDF extraction failed');
+                        const errorText = await extractResponse.text();
+                        console.error('❌ Extraction failed:', errorText);
+                        throw new Error(`PDF extraction failed: ${extractResponse.status} - ${errorText.substring(0, 100)}`);
                     }
                     
                     const extractData = await extractResponse.json();
+                    console.log('✅ Extraction successful:', Object.keys(extractData));
                     item.vehicleData = extractData.vehicle_data;
                     
                     // Step 2: Process with TRA020
+                    console.log(`🚛 Starting TRA020 processing with ${clientList.length} clients`);
                     const tra020Response = await fetch(`${API_URL}/api/tra020/process`, {
                         method: 'POST',
                         headers: {
@@ -556,16 +567,22 @@
                         })
                     });
                     
+                    console.log(`📡 TRA020 response status: ${tra020Response.status}`);
+                    
                     if (!tra020Response.ok) {
-                        throw new Error('TRA020 processing failed');
+                        const errorText = await tra020Response.text();
+                        console.error('❌ TRA020 failed:', errorText);
+                        throw new Error(`TRA020 processing failed: ${tra020Response.status} - ${errorText.substring(0, 100)}`);
                     }
                     
                     const tra020Data = await tra020Response.json();
+                    console.log('✅ TRA020 successful:', tra020Data.result?.Matrícula);
                     item.result = tra020Data.result;
                     item.status = 'success';
                     
                     // Step 3: Save to MongoDB
-                    await fetch(`${API_URL}/api/save-lead`, {
+                    console.log('💾 Saving to MongoDB...');
+                    const saveResponse = await fetch(`${API_URL}/api/save-lead`, {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json'
@@ -581,9 +598,18 @@
                         })
                     });
                     
+                    if (saveResponse.ok) {
+                        const saveData = await saveResponse.json();
+                        console.log('✅ Saved to MongoDB:', saveData.lead_id);
+                    } else {
+                        console.warn('⚠️ MongoDB save failed but continuing...');
+                    }
+                    
                     processedResults.push(item.result);
+                    console.log(`✨ File ${i+1}/${total} complete!`);
                     
                 } catch (error) {
+                    console.error('❌ Processing error:', error);
                     item.status = 'error';
                     item.error = error.message;
                 }
@@ -694,6 +720,28 @@
             document.getElementById('eligibleCount').textContent = eligible;
             document.getElementById('notEligibleCount').textContent = notEligible;
         }
+        
+        // Check backend health on page load
+        async function checkBackendHealth() {
+            try {
+                console.log('🏥 Checking backend health...');
+                const response = await fetch(`${API_URL}/health`);
+                if (response.ok) {
+                    const data = await response.json();
+                    console.log('✅ Backend is healthy:', data);
+                    console.log('   - MongoDB:', data.services.mongodb);
+                    console.log('   - Gemini:', data.services.gemini);
+                } else {
+                    console.error('❌ Backend health check failed:', response.status);
+                }
+            } catch (error) {
+                console.error('❌ Cannot reach backend:', error.message);
+                console.error('   Make sure backend is running at:', API_URL);
+            }
+        }
+        
+        // Run health check on page load
+        checkBackendHealth();
     </script>
 </body>
 </html>
