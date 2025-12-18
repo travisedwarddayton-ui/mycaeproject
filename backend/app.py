@@ -11,6 +11,8 @@ import traceback
 
 from services.database import get_database
 from services.gemini_extractor import get_extractor
+from services.tra020_processor import get_processor
+from models.tra020_models import TRA020Vehicle
 
 # Load environment variables
 load_dotenv()
@@ -27,6 +29,11 @@ CORS(app, origins=cors_origins, supports_credentials=True)
 # Initialize services
 db = get_database()
 extractor = get_extractor()
+
+# Initialize TRA020 processor with default client list
+# TODO: Load from database in production
+DEFAULT_CLIENTS = []
+tra020_processor = get_processor(DEFAULT_CLIENTS)
 
 print("🚀 CAE Express Backend API initialized")
 
@@ -350,6 +357,149 @@ def upload_and_save():
         }), 500
 
 
+@app.route('/api/tra020/process', methods=['POST'])
+def tra020_process():
+    """
+    Process vehicle through TRA020 business rules
+    
+    Request body:
+    {
+      "vehicle_data": { ... full Gemini-extracted data ... },
+      "client_list": ["NIF1", "NIF2", ...],  // optional, updates processor
+      "km_int": 0  // optional, international km from tachograph
+    }
+    
+    Or:
+    {
+      "vehicle_data": { ... },
+      "client_nif": "B12345678"  // single client to add to list
+    }
+    
+    Response:
+    {
+      "success": true,
+      "result": {
+        "Matrícula": "1234ABC",
+        "Fecha penúlti": "15/03/2024",
+        "Lectura k": 125000,
+        ... (11-column TRA020 format)
+      }
+    }
+    """
+    try:
+        data = request.json
+        
+        if not data or 'vehicle_data' not in data:
+            return jsonify({
+                "success": False,
+                "error": "Missing required field: vehicle_data"
+            }), 400
+        
+        # Update client list if provided
+        global tra020_processor
+        if 'client_list' in data:
+            tra020_processor = get_processor(data['client_list'])
+        elif 'client_nif' in data:
+            # Add single client to list
+            current_clients = list(tra020_processor.clients)
+            current_clients.append(data['client_nif'])
+            tra020_processor = get_processor(current_clients)
+        
+        # Create TRA020Vehicle from Gemini data
+        vehicle = TRA020Vehicle.from_gemini_data(data['vehicle_data'])
+        
+        # Set international km if provided
+        if 'km_int' in data:
+            vehicle.tra020_km_int = data['km_int']
+        
+        # Process through TRA020 rules
+        result = tra020_processor.process_vehicle(vehicle)
+        
+        # Convert to dict for JSON response
+        result_dict = result.to_dict()
+        
+        return jsonify({
+            "success": True,
+            "eligible": result.comentarios == "",
+            "result": result_dict
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ TRA020 processing failed: {e}")
+        traceback.print_exc()
+        return jsonify({
+            "success": False,
+            "error": f"TRA020 processing failed: {str(e)}"
+        }), 500
+
+
+@app.route('/api/tra020/batch', methods=['POST'])
+def tra020_batch():
+    """
+    Process multiple vehicles through TRA020
+    
+    Request body:
+    {
+      "vehicles": [
+        { "vehicle_data": {...}, "km_int": 0 },
+        { "vehicle_data": {...}, "km_int": 0 }
+      ],
+      "client_list": ["NIF1", "NIF2", ...]  // optional
+    }
+    
+    Response:
+    {
+      "success": true,
+      "count": 10,
+      "eligible_count": 8,
+      "results": [ {...}, {...}, ... ]
+    }
+    """
+    try:
+        data = request.json
+        
+        if not data or 'vehicles' not in data:
+            return jsonify({
+                "success": False,
+                "error": "Missing required field: vehicles"
+            }), 400
+        
+        # Update client list if provided
+        global tra020_processor
+        if 'client_list' in data:
+            tra020_processor = get_processor(data['client_list'])
+        
+        # Create TRA020Vehicle instances
+        vehicles = []
+        for v_data in data['vehicles']:
+            vehicle = TRA020Vehicle.from_gemini_data(v_data['vehicle_data'])
+            if 'km_int' in v_data:
+                vehicle.tra020_km_int = v_data['km_int']
+            vehicles.append(vehicle)
+        
+        # Process batch
+        results = tra020_processor.process_batch(vehicles)
+        
+        # Convert to dicts
+        results_dicts = [r.to_dict() for r in results]
+        eligible_count = sum(1 for r in results if r.comentarios == "")
+        
+        return jsonify({
+            "success": True,
+            "count": len(results),
+            "eligible_count": eligible_count,
+            "results": results_dicts
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ TRA020 batch processing failed: {e}")
+        traceback.print_exc()
+        return jsonify({
+            "success": False,
+            "error": f"TRA020 batch processing failed: {str(e)}"
+        }), 500
+
+
 @app.errorhandler(404)
 def not_found(error):
     """Handle 404 errors"""
@@ -362,7 +512,9 @@ def not_found(error):
             "POST /api/save-lead",
             "GET /api/leads?email=...",
             "GET /api/processor/all-leads",
-            "POST /api/upload"
+            "POST /api/upload",
+            "POST /api/tra020/process",
+            "POST /api/tra020/batch"
         ]
     }), 404
 
@@ -384,6 +536,7 @@ if __name__ == '__main__':
     print(f"📊 Debug mode: {debug}")
     print(f"🔗 MongoDB: {db.db_name}")
     print(f"🤖 Gemini: configured")
+    print(f"🚛 TRA020: {len(tra020_processor.clients)} clients")
     print("")
     print("Available endpoints:")
     print("  GET  /health")
@@ -392,6 +545,8 @@ if __name__ == '__main__':
     print("  GET  /api/leads?email=...")
     print("  GET  /api/processor/all-leads")
     print("  POST /api/upload")
+    print("  POST /api/tra020/process")
+    print("  POST /api/tra020/batch")
     print("")
     
     app.run(host='0.0.0.0', port=port, debug=debug)
