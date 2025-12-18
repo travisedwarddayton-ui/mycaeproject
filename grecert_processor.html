@@ -558,6 +558,7 @@
                     clearTimeout(timeout);
                     
                     console.log(`📡 Extract response status: ${extractResponse.status}`);
+                    console.log(`📦 Response headers:`, extractResponse.headers);
                     
                     if (!extractResponse.ok) {
                         const errorText = await extractResponse.text();
@@ -565,9 +566,18 @@
                         throw new Error(`PDF extraction failed: ${extractResponse.status} - ${errorText.substring(0, 100)}`);
                     }
                     
+                    console.log('🔄 Parsing JSON response...');
                     const extractData = await extractResponse.json();
-                    console.log('✅ Extraction successful:', Object.keys(extractData));
+                    console.log('✅ Extraction successful!');
+                    console.log('📋 Response keys:', Object.keys(extractData));
+                    console.log('🚗 Vehicle data present:', !!extractData.vehicle_data);
+                    
+                    if (!extractData.vehicle_data) {
+                        throw new Error('No vehicle_data in response');
+                    }
+                    
                     item.vehicleData = extractData.vehicle_data;
+                    console.log('💾 Vehicle data saved to item');
                     
                     // Step 2: Process with TRA020
                     console.log(`🚛 Starting TRA020 processing with ${clientList.length} clients`);
