@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grecert TRA020 Processor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f5f5f5;
+            color: #333;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%);
+            color: white;
+            padding: 20px 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .header h1 {
+            font-size: 24px;
+            margin-bottom: 5px;
+        }
+        
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+        
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .upload-section {
+            background: white;
+            border-radius: 8px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .upload-area {
+            border: 3px dashed #cbd5e1;
+            border-radius: 8px;
+            padding: 40px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #f8fafc;
+        }
+        
+        .upload-area:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+        }
+        
+        .upload-area.dragover {
+            border-color: #3b82f6;
+            background: #dbeafe;
+        }
+        
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 10px;
+        }
+        
+        .file-input {
+            display: none;
+        }
+        
+        .btn {
+            background: linear-gradient(135deg, #1e40af 0%, #3b82f6 100%);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+            margin: 10px 5px;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+        }
+        
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .btn-secondary {
+            background: #64748b;
+        }
+        
+        .file-list {
+            margin-top: 20px;
+        }
+        
+        .file-item {
+            background: #f1f5f9;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .file-name {
+            font-weight: 500;
+        }
+        
+        .file-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .status-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        .status-processing {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+        
+        .status-success {
+            background: #d1fae5;
+            color: #065f46;
+        }
+        
+        .status-error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+        
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: #e2e8f0;
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 15px;
+        }
+        
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #1e40af);
+            width: 0%;
+            transition: width 0.3s;
+        }
+        
+        .results-section {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+        
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        
+        .results-header h2 {
+            font-size: 20px;
+            color: #1e293b;
+        }
+        
+        .stats {
+            display: flex;
+            gap: 20px;
+        }
+        
+        .stat {
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #3b82f6;
+        }
+        
+        .stat-label {
+            font-size: 12px;
+            color: #64748b;
+            text-transform: uppercase;
+        }
+        
+        .results-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+        }
+        
+        .results-table th {
+            background: #f1f5f9;
+            padding: 12px 8px;
+            text-align: left;
+            font-weight: 600;
+            color: #475569;
+            border-bottom: 2px solid #e2e8f0;
+            white-space: nowrap;
+            position: sticky;
+            top: 0;
+        }
+        
+        .results-table td {
+            padding: 10px 8px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        
+        .results-table tr:hover {
+            background: #f8fafc;
+        }
+        
+        .eligible-yes {
+            color: #059669;
+            font-weight: 600;
+        }
+        
+        .eligible-no {
+            color: #dc2626;
+            font-weight: 600;
+        }
+        
+        .comment-cell {
+            max-width: 300px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+        }
+        
+        .spinner {
+            border: 4px solid #f3f4f6;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #94a3b8;
+        }
+        
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 15px;
+        }
+        
+        .client-config {
+            background: #fffbeb;
+            border: 1px solid #fbbf24;
+            border-radius: 6px;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .client-config label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #92400e;
+        }
+        
+        .client-config input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #fbbf24;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        .alert {
+            padding: 12px 15px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+        }
+        
+        .alert-info {
+            background: #dbeafe;
+            color: #1e40af;
+            border-left: 4px solid #3b82f6;
+        }
+        
+        .alert-success {
+            background: #d1fae5;
+            color: #065f46;
+            border-left: 4px solid #059669;
+        }
+        
+        .alert-error {
+            background: #fee2e2;
+            color: #991b1b;
+            border-left: 4px solid #dc2626;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚛 Grecert TRA020 Processor</h1>
+        <p>Upload DGT vehicle reports for TRA020 processing</p>
+    </div>
+
+    <div class="container">
+        <!-- Upload Section -->
+        <div class="upload-section">
+            <div class="client-config">
+                <label>🏢 Client NIF/CIF List (comma-separated):</label>
+                <input type="text" id="clientList" placeholder="B12345678, TRANSPORTES SA, CLIENTE SL" 
+                       value="B12345678, TRANSPORTES SA">
+                <small style="display: block; margin-top: 5px; color: #92400e;">
+                    Enter client identifiers that should be validated as eligible owners/renters
+                </small>
+            </div>
+
+            <div class="upload-area" id="uploadArea">
+                <div class="upload-icon">📄</div>
+                <h3>Drop PDF files here or click to select</h3>
+                <p style="color: #64748b; margin-top: 10px;">
+                    Supports multiple DGT vehicle reports (PDF format)
+                </p>
+                <input type="file" id="fileInput" class="file-input" multiple accept=".pdf">
+            </div>
+
+            <div id="fileList" class="file-list"></div>
+
+            <div style="text-align: center; margin-top: 20px;">
+                <button class="btn" id="processBtn" disabled>
+                    🚀 Process All Files
+                </button>
+                <button class="btn btn-secondary" id="clearBtn" disabled>
+                    🗑️ Clear
+                </button>
+            </div>
+
+            <div class="progress-bar" id="progressBar" style="display: none;">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div class="results-section">
+            <div class="results-header">
+                <h2>📊 TRA020 Results</h2>
+                <div class="stats">
+                    <div class="stat">
+                        <div class="stat-value" id="totalCount">0</div>
+                        <div class="stat-label">Total</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value" id="eligibleCount" style="color: #059669;">0</div>
+                        <div class="stat-label">Eligible</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value" id="notEligibleCount" style="color: #dc2626;">0</div>
+                        <div class="stat-label">Not Eligible</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="resultsContainer">
+                <div class="empty-state">
+                    <div class="empty-state-icon">📋</div>
+                    <h3>No results yet</h3>
+                    <p>Upload and process PDF files to see TRA020 results</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'https://5061-irb7spfrxfrcjueit418h-583b4d74.sandbox.novita.ai';
+        
+        let uploadedFiles = [];
+        let processedResults = [];
+        
+        // DOM Elements
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const fileList = document.getElementById('fileList');
+        const processBtn = document.getElementById('processBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const progressBar = document.getElementById('progressBar');
+        const progressFill = document.getElementById('progressFill');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const clientListInput = document.getElementById('clientList');
+        
+        // Upload Area Events
+        uploadArea.addEventListener('click', () => fileInput.click());
+        
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(e.target.files);
+        });
+        
+        // Handle file selection
+        function handleFiles(files) {
+            const pdfFiles = Array.from(files).filter(f => f.type === 'application/pdf');
+            
+            if (pdfFiles.length === 0) {
+                alert('Please select PDF files only');
+                return;
+            }
+            
+            uploadedFiles = [...uploadedFiles, ...pdfFiles.map(f => ({
+                file: f,
+                status: 'pending',
+                vehicleData: null,
+                result: null,
+                error: null
+            }))];
+            
+            renderFileList();
+            processBtn.disabled = false;
+            clearBtn.disabled = false;
+        }
+        
+        // Render file list
+        function renderFileList() {
+            if (uploadedFiles.length === 0) {
+                fileList.innerHTML = '';
+                return;
+            }
+            
+            fileList.innerHTML = uploadedFiles.map((item, index) => `
+                <div class="file-item">
+                    <div>
+                        <div class="file-name">📄 ${item.file.name}</div>
+                        <small style="color: #64748b;">${(item.file.size / 1024).toFixed(1)} KB</small>
+                    </div>
+                    <div class="file-status">
+                        <span class="status-badge status-${item.status}">
+                            ${item.status === 'pending' ? '⏳ Pending' : 
+                              item.status === 'processing' ? '⚙️ Processing' :
+                              item.status === 'success' ? '✅ Success' : 
+                              item.status === 'error' ? '❌ Error' : item.status}
+                        </span>
+                        ${item.status === 'error' ? `<small style="color: #dc2626;">${item.error}</small>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        // Process all files
+        processBtn.addEventListener('click', async () => {
+            processBtn.disabled = true;
+            clearBtn.disabled = true;
+            progressBar.style.display = 'block';
+            processedResults = [];
+            
+            // Get client list
+            const clientList = clientListInput.value
+                .split(',')
+                .map(s => s.trim())
+                .filter(s => s.length > 0);
+            
+            if (clientList.length === 0) {
+                alert('Please enter at least one client identifier');
+                processBtn.disabled = false;
+                clearBtn.disabled = false;
+                progressBar.style.display = 'none';
+                return;
+            }
+            
+            const total = uploadedFiles.length;
+            let processed = 0;
+            
+            // Process each file
+            for (let i = 0; i < uploadedFiles.length; i++) {
+                const item = uploadedFiles[i];
+                item.status = 'processing';
+                renderFileList();
+                
+                try {
+                    // Step 1: Extract PDF with Gemini
+                    const formData = new FormData();
+                    formData.append('pdf', item.file);
+                    
+                    const extractResponse = await fetch(`${API_URL}/api/extract-pdf`, {
+                        method: 'POST',
+                        body: formData
+                    });
+                    
+                    if (!extractResponse.ok) {
+                        throw new Error('PDF extraction failed');
+                    }
+                    
+                    const extractData = await extractResponse.json();
+                    item.vehicleData = extractData.vehicle_data;
+                    
+                    // Step 2: Process with TRA020
+                    const tra020Response = await fetch(`${API_URL}/api/tra020/process`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            vehicle_data: item.vehicleData,
+                            client_list: clientList,
+                            km_int: 0
+                        })
+                    });
+                    
+                    if (!tra020Response.ok) {
+                        throw new Error('TRA020 processing failed');
+                    }
+                    
+                    const tra020Data = await tra020Response.json();
+                    item.result = tra020Data.result;
+                    item.status = 'success';
+                    
+                    // Step 3: Save to MongoDB
+                    await fetch(`${API_URL}/api/save-lead`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({
+                            email: 'grecert@processor.com',
+                            name: 'Grecert Processor',
+                            auth_method: 'processor',
+                            vehicle_data: item.vehicleData,
+                            caeCalculation: {
+                                tra020_result: item.result
+                            }
+                        })
+                    });
+                    
+                    processedResults.push(item.result);
+                    
+                } catch (error) {
+                    item.status = 'error';
+                    item.error = error.message;
+                }
+                
+                processed++;
+                progressFill.style.width = `${(processed / total) * 100}%`;
+                renderFileList();
+            }
+            
+            // Show results
+            renderResults();
+            processBtn.disabled = false;
+            clearBtn.disabled = false;
+            
+            setTimeout(() => {
+                progressBar.style.display = 'none';
+                progressFill.style.width = '0%';
+            }, 1000);
+        });
+        
+        // Clear files
+        clearBtn.addEventListener('click', () => {
+            uploadedFiles = [];
+            processedResults = [];
+            fileInput.value = '';
+            renderFileList();
+            renderResults();
+            processBtn.disabled = true;
+            clearBtn.disabled = true;
+        });
+        
+        // Render results table
+        function renderResults() {
+            if (processedResults.length === 0) {
+                resultsContainer.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📋</div>
+                        <h3>No results yet</h3>
+                        <p>Upload and process PDF files to see TRA020 results</p>
+                    </div>
+                `;
+                updateStats(0, 0, 0);
+                return;
+            }
+            
+            const eligible = processedResults.filter(r => !r.Comentarios || r.Comentarios === '').length;
+            const notEligible = processedResults.length - eligible;
+            
+            updateStats(processedResults.length, eligible, notEligible);
+            
+            resultsContainer.innerHTML = `
+                <table class="results-table">
+                    <thead>
+                        <tr>
+                            <th>Matrícula</th>
+                            <th>Fecha penúlti</th>
+                            <th>Lectura k</th>
+                            <th>Fecha últ</th>
+                            <th>Lectura k</th>
+                            <th>Días entre</th>
+                            <th>km ITVs</th>
+                            <th>km 1 año</th>
+                            <th>km int</th>
+                            <th>km nac</th>
+                            <th>Comentarios</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${processedResults.map(r => `
+                            <tr>
+                                <td><strong>${r.Matrícula || '-'}</strong></td>
+                                <td>${r['Fecha penúlti'] || '-'}</td>
+                                <td>${formatNumber(r['Lectura k'])}</td>
+                                <td>${r['Fecha últ'] || '-'}</td>
+                                <td>${formatNumber(r['Lectura k_2'])}</td>
+                                <td>${r['Días entre'] || '-'}</td>
+                                <td>${formatNumber(r['km ITVs'])}</td>
+                                <td><strong>${formatNumber(r['km 1 año'], 2)}</strong></td>
+                                <td>${r['km int'] || 0}</td>
+                                <td><strong class="${r.Comentarios ? 'eligible-no' : 'eligible-yes'}">
+                                    ${formatNumber(r['km nac'], 2)}
+                                </strong></td>
+                                <td class="comment-cell" title="${r.Comentarios || ''}">
+                                    ${r.Comentarios || '-'}
+                                </td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            `;
+        }
+        
+        // Format numbers with Spanish thousands separator
+        function formatNumber(num, decimals = 0) {
+            if (num === null || num === undefined || num === 0) return '0';
+            if (decimals > 0) {
+                return num.toLocaleString('es-ES', {
+                    minimumFractionDigits: decimals,
+                    maximumFractionDigits: decimals
+                });
+            }
+            return num.toLocaleString('es-ES');
+        }
+        
+        // Update stats
+        function updateStats(total, eligible, notEligible) {
+            document.getElementById('totalCount').textContent = total;
+            document.getElementById('eligibleCount').textContent = eligible;
+            document.getElementById('notEligibleCount').textContent = notEligible;
+        }
+    </script>
+</body>
+</html>
