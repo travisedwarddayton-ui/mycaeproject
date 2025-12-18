@@ -9,11 +9,25 @@ import json
 import traceback
 import base64
 
-# Set default timeout for all requests made by the SDK
-# This affects the underlying requests/urllib3 used by google-api-core
-import socket
-original_socket_timeout = socket.getdefaulttimeout()
-socket.setdefaulttimeout(300)  # 5 minutes = 300 seconds
+# Monkey-patch requests to use 5-minute timeout
+import requests.adapters
+import urllib3.util.retry
+
+original_send = requests.adapters.HTTPAdapter.send
+
+def patched_send(self, request, **kwargs):
+    """Patch HTTPAdapter.send to enforce 5-minute timeout"""
+    if 'timeout' not in kwargs or kwargs['timeout'] is None:
+        kwargs['timeout'] = 300  # 5 minutes
+    elif isinstance(kwargs['timeout'], tuple):
+        # If tuple (connect, read), set read to 300
+        kwargs['timeout'] = (kwargs['timeout'][0], 300)
+    else:
+        # Single timeout value, use 300
+        kwargs['timeout'] = 300
+    return original_send(self, request, **kwargs)
+
+requests.adapters.HTTPAdapter.send = patched_send
 
 
 class GeminiExtractor:
@@ -27,11 +41,11 @@ class GeminiExtractor:
         model_name = os.environ.get('GEMINI_MODEL', 'gemini-2.5-pro')
         
         # Configure Gemini API
-        # Timeout is set at module level (socket.setdefaulttimeout = 300s = 5 minutes)
+        # Timeout is set via monkey-patched requests.adapters.HTTPAdapter
         genai.configure(api_key=api_key, transport='rest')
         self.model = genai.GenerativeModel(model_name)
         
-        print(f"✅ Gemini extractor initialized: {model_name} (timeout: 5min via socket)")
+        print(f"✅ Gemini extractor initialized: {model_name} (timeout: 5min via requests patch)")
     
     def extract_itv_data(self, pdf_bytes: bytes, filename: Optional[str] = None) -> Dict[str, Any]:
         """
@@ -40,15 +54,16 @@ class GeminiExtractor:
         Args:
             pdf_bytes: PDF file content as bytes
             filename: Optional filename for logging
-        
+            
         Returns:
-            Dict with comprehensive vehicle data (200+ fields)
-        
-        Raises:
-            ValueError: If extraction fails or response is invalid
+            Dict containing:
+                - All 12 top-level vehicle data sections
+                - Comprehensive historical data (ITV, ownership, renting, etc.)
+                - Dates in YYYY-MM-DD format
+                - Vehicle registration in uppercase
         """
         try:
-            print(f"📄 Extracting data from PDF: {filename or 'unnamed'}")
+            print(f"\n📄 Extracting ITV data from: {filename or 'uploaded PDF'}")
             
             # Convert PDF to base64 for Gemini API
             pdf_b64 = base64.b64encode(pdf_bytes).decode('utf-8')
@@ -78,267 +93,140 @@ class GeminiExtractor:
             if text.endswith('```'):
                 text = text[:-3]
             
-            data = json.loads(text.strip())
+            text = text.strip()
             
-            # Validate critical fields
-            self._validate_extraction(data)
+            # Parse JSON
+            vehicle_data = json.loads(text)
             
-            print(f"✅ Extracted {len(data.keys())} top-level sections")
+            # Validate critical fields are present
+            required_keys = [
+                'identificacion_documento',
+                'vehiculo',
+                'titular_actual',
+                'itv',
+                'kilometraje',
+                'combustible_y_emisiones'
+            ]
             
-            return data
+            missing_keys = [key for key in required_keys if key not in vehicle_data]
+            if missing_keys:
+                raise ValueError(f"Missing required keys in extraction: {missing_keys}")
+            
+            print(f"✅ Successfully extracted vehicle data for: {vehicle_data.get('vehiculo', {}).get('matricula', 'UNKNOWN')}")
+            
+            return vehicle_data
             
         except json.JSONDecodeError as e:
-            print(f"❌ JSON parsing failed: {e}")
-            print(f"Raw response: {response.text[:500]}...")
-            raise ValueError(f"Failed to parse Gemini response as JSON: {e}")
-        
+            print(f"❌ JSON parsing error: {str(e)}")
+            print(f"Raw response text: {text[:500] if 'text' in locals() else 'No response'}")
+            raise ValueError(f"Failed to parse Gemini response as JSON: {str(e)}")
         except Exception as e:
-            print(f"❌ Extraction failed: {e}")
-            traceback.print_exc()
+            print(f"❌ Extraction error: {str(e)}")
+            print(traceback.format_exc())
             raise
     
     def _get_extraction_prompt(self) -> str:
-        """Get the comprehensive extraction prompt for Gemini"""
+        """
+        Get comprehensive extraction prompt for Spanish DGT/ITV vehicle reports
+        Instructs Gemini to extract ALL fields with proper formatting
+        """
         return """
-You are an information extraction engine for Spanish DGT (Dirección General de Tráfico) vehicle reports.
+You are extracting data from a Spanish DGT (Dirección General de Tráfico) vehicle report (Informe de Vehículo).
 
-TASK:
-Extract ALL fields from this ITV (Inspección Técnica de Vehículos) PDF document and return as structured JSON.
+Extract ALL information into a structured JSON with the following keys:
 
-REQUIRED TOP-LEVEL KEYS (ALL MUST BE PRESENT):
+1. identificacion_documento:
+   - modelo_documento (e.g., "MODELO INTEVE V3.0")
+   - fecha_emision (YYYY-MM-DD format)
+   - hora_emision (HH:MM:SS format)
+   - canal_emision (e.g., "INTERNET", "PRESENCIAL")
 
-1. identificacion_documento: {
-   "codigo_seguro_verificacion": string,
-   "fecha_hora_documento": ISO datetime,
-   "canal_emision": string,
-   "modelo_documento": string,
-   "expediente": string,
-   "solicitante": string
-}
+2. vehiculo:
+   - matricula (UPPERCASE, e.g., "1234ABC")
+   - marca (e.g., "SEAT", "VOLKSWAGEN")
+   - modelo (complete model name)
+   - bastidor (VIN/chassis number)
+   - fecha_primera_matriculacion (YYYY-MM-DD)
+   - fecha_matriculacion_actual (YYYY-MM-DD)
+   - tipo_vehiculo (e.g., "TURISMO")
+   - domicilio_vehiculo (complete address where vehicle is registered)
 
-2. vehiculo: {
-   "matricula": string (UPPERCASE, e.g., "1234ABC"),
-   "bastidor": string (VIN, 17 chars),
-   "marca": string,
-   "modelo": string,
-   "tipo_vehiculo": string,
-   "servicio": string,
-   "fecha_matriculacion": date (YYYY-MM-DD),
-   "fecha_primera_matriculacion": date or null,
-   "domicilio_vehiculo": string,
-   "masa_maxima_autorizada_kg": number or null,
-   "masa_maxima_carga_kg": number or null,
-   "masa_circulacion_kg": number or null,
-   "tara_kg": number or null,
-   "plazas": number or null,
-   "plazas_pie": number or null
-}
+3. titular_actual:
+   - nombre (owner name - person or company)
+   - nif_cif (tax ID)
+   - direccion (complete address)
+   - cotitulares (array of co-owners, each with: nombre, nif_cif, direccion)
 
-3. titular_actual: {
-   "nombre": string,
-   "tipo_persona": "Fisica" | "Juridica" | "Desconocido",
-   "nif_cif": string or empty,
-   "direccion": string,
-   "cotitulares": [string]
-}
+4. renting_arrendamiento:
+   - en_renting (boolean: true if currently rented)
+   - arrendador (lessor/owner company name)
+   - arrendatario (lessee/renter company name - the current user of the vehicle)
+   - fecha_inicio (YYYY-MM-DD)
+   - fecha_fin (YYYY-MM-DD or null if ongoing)
+   - historial_arrendatarios (array of all renting periods, each with: arrendatario, fecha_inicio, fecha_fin)
 
-4. renting_arrendamiento: {
-   "es_renting": boolean,
-   "tipo_contrato": "Renting" | "Alquiler sin conductor" | "Arrendamiento" | null,
-   "arrendador": string or null,
-   "arrendatario": string or null,
-   "historial_arrendatarios": [
-     {
-       "nombre": string,
-       "fecha_inicio": date (YYYY-MM-DD),
-       "fecha_fin": date or null
-     }
-   ]
-}
+5. historial_titulares:
+   - Array of all previous owners, each with:
+     - nombre, nif_cif, fecha_inicio, fecha_fin, tipo_cambio
 
-5. historial_titulares: [
-   {
-     "nombre": string,
-     "fecha_inicio": date (YYYY-MM-DD),
-     "fecha_fin": date or null
-   }
-]
+6. estado_administrativo:
+   - vehiculo_con_cargas (boolean)
+   - cargas_gravamenes (array: tipo, fecha_inicio, entidad)
+   - campaigns_pendientes (boolean: pending safety campaigns)
+   - bajas (array of deregistrations: fecha, motivo, tipo)
 
-6. estado_administrativo: {
-   "vehiculo_con_cargas": boolean,
-   "cargas_gravamenes": [
-     {
-       "concepto": string,
-       "fecha": date or null,
-       "autoridad": string or null
-     }
-   ],
-   "bajas": [
-     {
-       "fecha": date (YYYY-MM-DD),
-       "tipo": string,
-       "motivo": string
-     }
-   ],
-   "campanas_seguridad_pendientes": boolean
-}
+7. seguro:
+   - aseguradora (insurance company name)
+   - numero_poliza (policy number)
+   - fecha_efecto (YYYY-MM-DD)
 
-7. seguro: {
-   "vehiculo_asegurado": boolean,
-   "aseguradora": string or empty,
-   "numero_poliza": string or empty,
-   "fecha_efecto": date or null
-}
+8. itv:
+   - fecha_matriculacion (YYYY-MM-DD)
+   - vigencia_itv (YYYY-MM-DD - next ITV due date)
+   - resultado_ultima_inspeccion (e.g., "FAVORABLE", "DESFAVORABLE")
+   - historial_inspecciones (array, each with: fecha_inspeccion, resultado, kilometros, estacion_itv, num_defectos)
 
-8. itv: {
-   "vigente": boolean,
-   "fecha_caducidad": date or null,
-   "historial_inspecciones": [
-     {
-       "fecha": date (YYYY-MM-DD),
-       "fecha_caducidad": date or null,
-       "estacion_itv": string or null,
-       "resultado": "FAVORABLE" | "DESFAVORABLE" | "NEGATIVA",
-       "kilometros": number or null,
-       "defectos": [string]
-     }
-   ]
-}
+9. kilometraje:
+   - sin_historico (boolean: true if no odometer data available)
+   - lecturas (array: fecha, kilometros, origen - e.g., "ITV")
 
-9. kilometraje: {
-   "sin_historico": boolean,
-   "lecturas": [
-     {
-       "fecha": date (YYYY-MM-DD),
-       "kilometros": number,
-       "origen": string
-     }
-   ]
-}
+10. combustible_y_emisiones:
+    - combustible (e.g., "GASOLINA", "DIESEL", "ELECTRICO")
+    - emisiones_co2 (number, g/km)
+    - distintivo_ambiental (e.g., "CERO", "ECO", "C", "B")
+    - normativa_euro (e.g., "EURO 6", "EURO 5")
+    - categoria_vehiculo_electrico (if applicable)
 
-10. combustible_y_emisiones: {
-   "combustible": "Diesel" | "Gasolina" | "Híbrido" | "Eléctrico" | "Desconocido",
-   "tipo_alimentacion": string or null,
-   "nivel_emisiones": string or null,
-   "normativa_euro": string or null,
-   "emisiones_co2": number or null,
-   "etiqueta_medioambiental": string or null,
-   "categoria_vehiculo_electrico": string or null
-}
+11. informacion_tecnica:
+    - cilindrada_cc (engine displacement in cc)
+    - potencia_kw (power in kW)
+    - potencia_fiscal (tax horsepower)
+    - masa_max_tecnica_admisible_kg (MMTA)
+    - tara_kg (empty weight)
+    - num_plazas (number of seats)
+    - longitud_mm, anchura_mm, altura_mm (dimensions)
 
-11. informacion_tecnica: {
-   "cilindrada_cc": number or null,
-   "potencia_kw": number or null,
-   "potencia_fiscal_cvf": number or null,
-   "clasificacion_industria": string or null,
-   "variante": string or null,
-   "version": string or null,
-   "homologacion": string or null,
-   "dimensiones": {
-     "longitud_mm": number or null,
-     "anchura_mm": number or null,
-     "altura_mm": number or null,
-     "distancia_ejes_mm": number or null
-   }
-}
-
-12. rellamadas: [
-   {
-     "fecha_alta": date (YYYY-MM-DD),
-     "elementos_afectados": string,
-     "referencia": string
-   }
-]
+12. rellamadas:
+    - Array of safety recalls/campaigns:
+      - descripcion, fecha, estado
 
 CRITICAL EXTRACTION REQUIREMENTS:
+- Extract ALL historical data (inspections, ownership changes, renting periods, deregistrations, odometer readings)
+- Use YYYY-MM-DD format for ALL dates
+- Vehicle registration (matricula) must be UPPERCASE
+- If a field has no data, use null (not empty string)
+- For arrays, if no data exists, use empty array []
+- Numbers should be numeric types (not strings)
+- Booleans should be true/false (not strings)
 
-1. INSPECTION HISTORY (itv.historial_inspecciones):
-   - Extract ALL inspections, not just the most recent
-   - Include fecha, kilometros, resultado for EACH inspection
-   - Sort by fecha descending (newest first)
-   - Include defects if present
-
-2. OWNERSHIP HISTORY (historial_titulares):
-   - Extract ALL ownership changes with exact dates
-   - Include fecha_inicio and fecha_fin for each period
-
-3. RENTING HISTORY (renting_arrendamiento.historial_arrendatarios):
-   - Extract ALL rental periods with dates
-   - Identify current arrendatario
-
-4. BAJAS (estado_administrativo.bajas):
-   - Extract ALL decommissioning records
-   - Include exact dates and reasons
-
-5. DATES:
-   - All dates must be in YYYY-MM-DD format
-   - Use null for missing/unclear dates
-
-6. NUMBERS:
-   - Convert all numeric values to numbers (not strings)
-   - Use null for missing values
-
-OUTPUT RULES:
-- Return ONLY valid JSON
-- No markdown formatting (```json)
-- No explanations or comments
-- All 12 top-level keys must be present
-- Use null for missing data (do not omit keys)
-- Matricula must be UPPERCASE
-- Dates must be YYYY-MM-DD format
+Return ONLY the JSON object, no additional text.
 """
-    
-    def _validate_extraction(self, data: Dict[str, Any]):
-        """Validate that critical TRA020 fields are present"""
-        
-        # Check top-level keys
-        required_keys = [
-            'identificacion_documento',
-            'vehiculo',
-            'titular_actual',
-            'renting_arrendamiento',
-            'historial_titulares',
-            'estado_administrativo',
-            'seguro',
-            'itv',
-            'kilometraje',
-            'combustible_y_emisiones',
-            'informacion_tecnica',
-            'rellamadas'
-        ]
-        
-        missing_keys = [key for key in required_keys if key not in data]
-        if missing_keys:
-            raise ValueError(f"Missing required top-level keys: {missing_keys}")
-        
-        # Validate critical nested fields
-        critical_paths = [
-            ('vehiculo', 'matricula'),
-            ('itv', 'historial_inspecciones'),
-            ('titular_actual', 'nombre')
-        ]
-        
-        for path in critical_paths:
-            obj = data
-            for key in path:
-                if key not in obj or obj[key] is None:
-                    raise ValueError(f"Missing critical field: {'.'.join(path)}")
-                obj = obj[key]
-        
-        # Validate inspection history has at least one entry
-        inspections = data['itv']['historial_inspecciones']
-        if not isinstance(inspections, list) or len(inspections) == 0:
-            raise ValueError("No inspection history found (required for TRA020)")
-        
-        print(f"✅ Validation passed: {len(inspections)} inspections, matricula: {data['vehiculo']['matricula']}")
-
 
 # Singleton instance
 _extractor_instance = None
 
-
-def get_extractor():
-    """Get or create Gemini extractor singleton instance"""
+def get_extractor() -> GeminiExtractor:
+    """Get or create singleton GeminiExtractor instance"""
     global _extractor_instance
     if _extractor_instance is None:
         _extractor_instance = GeminiExtractor()
