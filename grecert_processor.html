@@ -561,12 +561,12 @@
                     console.log(`🔗 Calling API: ${API_URL}/api/extract-pdf`);
                     console.log('⏳ Waiting for Gemini extraction (typically 30-60 seconds)...');
                     
-                    // Add timeout (5 minutes for PDF extraction - Gemini can take 60s+)
+                    // Add timeout (10 minutes for PDF extraction - Gemini can take 60s+)
                     const controller = new AbortController();
                     const timeout = setTimeout(() => {
-                        console.error('⏱️ TIMEOUT: Request took longer than 5 minutes');
+                        console.error('⏱️ TIMEOUT: Request took longer than 10 minutes');
                         controller.abort();
-                    }, 300000);
+                    }, 600000);
                     
                     // Add progress indicators during long wait
                     const progressInterval = setInterval(() => {
