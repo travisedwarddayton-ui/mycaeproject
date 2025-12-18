@@ -48,14 +48,18 @@ class GeminiExtractor:
             # Comprehensive extraction prompt
             prompt = self._get_extraction_prompt()
             
-            # Call Gemini API
-            response = self.model.generate_content([
-                {
-                    'mime_type': 'application/pdf',
-                    'data': pdf_b64
-                },
-                prompt
-            ])
+            # Call Gemini API with 10-minute timeout (600 seconds)
+            # Complex PDFs can take 5-8 minutes to process
+            response = self.model.generate_content(
+                [
+                    {
+                        'mime_type': 'application/pdf',
+                        'data': pdf_b64
+                    },
+                    prompt
+                ],
+                request_options={'timeout': 600}
+            )
             
             # Parse JSON response
             text = response.text.strip()
