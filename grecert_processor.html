@@ -493,6 +493,7 @@
                               item.status === 'success' ? '✅ Success' : 
                               item.status === 'error' ? '❌ Error' : item.status}
                         </span>
+                        ${item.statusMessage ? `<small style="color: #f59e0b; font-weight: 500;">${item.statusMessage}</small>` : ''}
                         ${item.status === 'error' ? `<small style="color: #dc2626;">${item.error}</small>` : ''}
                     </div>
                 </div>
@@ -539,26 +540,43 @@
                 
                 try {
                     // Step 1: Extract PDF with Gemini
+                    item.statusMessage = 'Extracting with Gemini (30-60s)...';
+                    renderFileList();
+                    
                     console.log(`📄 Starting extraction for: ${item.file.name} (${(item.file.size / 1024).toFixed(1)} KB)`);
                     const formData = new FormData();
                     formData.append('pdf', item.file);
                     
                     console.log(`🔗 Calling API: ${API_URL}/api/extract-pdf`);
+                    console.log('⏳ Waiting for Gemini extraction (typically 30-60 seconds)...');
                     
-                    // Add timeout (2 minutes for PDF extraction)
+                    // Add timeout (3 minutes for PDF extraction - Gemini can take 60s)
                     const controller = new AbortController();
-                    const timeout = setTimeout(() => controller.abort(), 120000);
+                    const timeout = setTimeout(() => {
+                        console.error('⏱️ TIMEOUT: Request took longer than 3 minutes');
+                        controller.abort();
+                    }, 180000);
                     
+                    // Add progress indicators during long wait
+                    const progressInterval = setInterval(() => {
+                        console.log('⏳ Still waiting for Gemini response...');
+                    }, 15000); // Log every 15 seconds
+                    
+                    const startTime = Date.now();
                     const extractResponse = await fetch(`${API_URL}/api/extract-pdf`, {
                         method: 'POST',
                         body: formData,
                         signal: controller.signal
                     });
                     
+                    clearInterval(progressInterval);
+                    
                     clearTimeout(timeout);
                     
-                    console.log(`📡 Extract response status: ${extractResponse.status}`);
-                    console.log(`📦 Response headers:`, extractResponse.headers);
+                    const duration = ((Date.now() - startTime) / 1000).toFixed(1);
+                    console.log(`📡 Extract response received in ${duration}s - Status: ${extractResponse.status}`);
+                    console.log(`📦 Content-Type: ${extractResponse.headers.get('content-type')}`);
+                    console.log(`🔐 CORS origin: ${extractResponse.headers.get('access-control-allow-origin')}`);
                     
                     if (!extractResponse.ok) {
                         const errorText = await extractResponse.text();
@@ -570,7 +588,12 @@
                     const extractData = await extractResponse.json();
                     console.log('✅ Extraction successful!');
                     console.log('📋 Response keys:', Object.keys(extractData));
+                    console.log('✅ success:', extractData.success);
                     console.log('🚗 Vehicle data present:', !!extractData.vehicle_data);
+                    
+                    if (extractData.vehicle_data) {
+                        console.log(`📊 Vehicle data has ${Object.keys(extractData.vehicle_data).length} top-level fields`);
+                    }
                     
                     if (!extractData.vehicle_data) {
                         throw new Error('No vehicle_data in response');
@@ -580,6 +603,8 @@
                     console.log('💾 Vehicle data saved to item');
                     
                     // Step 2: Process with TRA020
+                    item.statusMessage = 'Processing TRA020 rules...';
+                    renderFileList();
                     console.log(`🚛 Starting TRA020 processing with ${clientList.length} clients`);
                     const tra020Response = await fetch(`${API_URL}/api/tra020/process`, {
                         method: 'POST',
@@ -604,9 +629,10 @@
                     const tra020Data = await tra020Response.json();
                     console.log('✅ TRA020 successful:', tra020Data.result?.Matrícula);
                     item.result = tra020Data.result;
-                    item.status = 'success';
                     
                     // Step 3: Save to MongoDB
+                    item.statusMessage = 'Saving to MongoDB...';
+                    renderFileList();
                     console.log('💾 Saving to MongoDB...');
                     const saveResponse = await fetch(`${API_URL}/api/save-lead`, {
                         method: 'POST',
@@ -631,6 +657,8 @@
                         console.warn('⚠️ MongoDB save failed but continuing...');
                     }
                     
+                    item.status = 'success';
+                    item.statusMessage = null;
                     processedResults.push(item.result);
                     console.log(`✨ File ${i+1}/${total} complete!`);
                     
