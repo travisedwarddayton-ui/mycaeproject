@@ -240,6 +240,7 @@ class TRA020Result:
     km_int: int
     km_nac: float
     comentarios: str
+    is_eligible: bool = True  # Explicit eligibility flag (default True for backward compat)
     
     def to_excel_row(self) -> List[Any]:
         """
