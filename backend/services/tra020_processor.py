@@ -2,12 +2,57 @@
 TRA020 Business Rules Processor
 Implements BR-001 through BR-009 for vehicle eligibility and distance calculations
 """
-from typing import List, Tuple, Optional
+from typing import List, Tuple, Optional, Dict
 from datetime import datetime
 import sys
+import re
 sys.path.append('/home/user/webapp/backend')
 
 from models.tra020_models import TRA020Vehicle, TRA020Result, Inspection
+
+
+def normalize_company_name(name: str) -> str:
+    """
+    Normalize Spanish company names for comparison.
+    
+    Handles:
+    - Case normalization (uppercase)
+    - Punctuation removal (., ,)
+    - Whitespace normalization (multiple spaces → single space)
+    - Legal suffix standardization (S.L. → SL, S.L.U → SLU)
+    
+    Args:
+        name: Company name to normalize
+        
+    Returns:
+        Normalized company name
+    """
+    if not name:
+        return ""
+    
+    # Convert to uppercase and strip
+    normalized = name.upper().strip()
+    
+    # Remove punctuation
+    normalized = normalized.replace(".", "").replace(",", "")
+    
+    # Normalize legal suffixes (order matters - longest first)
+    suffix_mappings = {
+        "S L U": "SLU",
+        "S L": "SL",
+        "S A U": "SAU",
+        "S A": "SA",
+        "S C": "SC",
+        "S COOP": "SCOOP",
+    }
+    
+    for variant, canonical in suffix_mappings.items():
+        normalized = normalized.replace(variant, canonical)
+    
+    # Normalize whitespace (multiple spaces → single space)
+    normalized = re.sub(r'\s+', ' ', normalized)
+    
+    return normalized
 
 
 class TRA020Processor:
@@ -39,7 +84,15 @@ class TRA020Processor:
             client_master_list: List of client NIF/CIF or company names for BR-001 validation
         """
         self.clients = set(client_master_list)
+        
+        # Create normalized lookup: normalized_name → original_name
+        self.normalized_clients: Dict[str, str] = {}
+        for client in client_master_list:
+            normalized = normalize_company_name(client)
+            self.normalized_clients[normalized] = client
+        
         print(f"✅ TRA020 Processor initialized with {len(self.clients)} clients")
+        print(f"   Normalized {len(self.normalized_clients)} client names for matching")
     
     def process_vehicle(self, vehicle: TRA020Vehicle) -> TRA020Result:
         """
@@ -98,20 +151,38 @@ class TRA020Processor:
         BR-001: Client ownership validation
         
         Check if vehicle is owned by client or client is current renter
+        Uses normalized name matching for Spanish company names
         """
-        # Check if current owner is a client
-        if vehicle.titular_actual_nif_cif in self.clients:
-            print(f"  ✓ BR-001: Current owner is client ({vehicle.titular_actual_nif_cif})")
-            return True, ""
+        # Check by NIF/CIF (exact match - preferred)
+        if vehicle.titular_actual_nif_cif:
+            if vehicle.titular_actual_nif_cif in self.clients:
+                print(f"  ✓ BR-001: Current owner is client by NIF/CIF ({vehicle.titular_actual_nif_cif})")
+                return True, ""
         
-        if vehicle.titular_actual_nombre in self.clients:
-            print(f"  ✓ BR-001: Current owner is client ({vehicle.titular_actual_nombre})")
-            return True, ""
+        # Check by normalized name (handles punctuation/spacing variations)
+        if vehicle.titular_actual_nombre:
+            normalized_owner = normalize_company_name(vehicle.titular_actual_nombre)
+            if normalized_owner in self.normalized_clients:
+                original_client = self.normalized_clients[normalized_owner]
+                print(f"  ✓ BR-001: Current owner is client by name")
+                print(f"    PDF: {vehicle.titular_actual_nombre}")
+                print(f"    Matched to client: {original_client}")
+                return True, ""
         
-        # Check if currently rented by client
+        # Check if currently rented by client (using normalized name)
         if vehicle.es_renting and vehicle.arrendatario_actual:
+            # Try exact match first (for NIF/CIF)
             if vehicle.arrendatario_actual in self.clients:
-                print(f"  ✓ BR-001: Currently rented by client ({vehicle.arrendatario_actual})")
+                print(f"  ✓ BR-001: Currently rented by client (exact match: {vehicle.arrendatario_actual})")
+                return True, ""
+            
+            # Try normalized name match
+            normalized_renter = normalize_company_name(vehicle.arrendatario_actual)
+            if normalized_renter in self.normalized_clients:
+                original_client = self.normalized_clients[normalized_renter]
+                print(f"  ✓ BR-001: Currently rented by client by name")
+                print(f"    PDF: {vehicle.arrendatario_actual}")
+                print(f"    Matched to client: {original_client}")
                 return True, ""
         
         # Build specific rejection reason with owner/renter name
@@ -139,11 +210,23 @@ class TRA020Processor:
             print(f"  ✗ BR-002a: Renting vehicle but no current arrendatario")
             return False, "Vehículo en renting sin arrendatario actual"
         
-        # BR-002b: Check 14-month requirement for client rental periods
-        client_rentals = [
-            period for period in vehicle.historial_arrendatarios
-            if period.nombre in self.clients
-        ]
+        # BR-002b: Check 14-month requirement for client rental periods (using normalized names)
+        client_rentals = []
+        for period in vehicle.historial_arrendatarios:
+            # Try exact match first
+            if period.nombre in self.clients:
+                client_rentals.append(period)
+                print(f"  ✓ Found rental period for client (exact): {period.nombre}")
+                continue
+            
+            # Try normalized match
+            normalized_renter = normalize_company_name(period.nombre)
+            if normalized_renter in self.normalized_clients:
+                client_rentals.append(period)
+                original_client = self.normalized_clients[normalized_renter]
+                print(f"  ✓ Found rental period for client")
+                print(f"    PDF: {period.nombre}")
+                print(f"    Matched to client: {original_client}")
         
         if not client_rentals:
             print(f"  ✗ BR-002b: No client rental periods found")
