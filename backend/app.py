@@ -542,7 +542,7 @@ if __name__ == '__main__':
     print(f"📊 Debug mode: {debug}")
     print(f"🔗 MongoDB: {db.db_name}")
     print(f"🤖 Gemini: configured")
-    print(f"🚛 TRA020: {len(tra020_processor.clients)} clients")
+    print(f"🚛 TRA020: {len(tra020_processor.matcher.raw_clients)} clients")
     print("")
     print("Available endpoints:")
     print("  GET  /health")
