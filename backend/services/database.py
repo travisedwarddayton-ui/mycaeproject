@@ -29,13 +29,14 @@ class Database:
             print(f"🔗 Connecting to MongoDB: {self.db_name}...")
             
             # Connect with Firestore-compatible settings
+            # Increased timeouts to handle network transients
             self.client = MongoClient(
                 uri,
                 maxPoolSize=50,
                 minPoolSize=5,
-                serverSelectionTimeoutMS=2000,
-                socketTimeoutMS=1000,
-                connectTimeoutMS=2000,
+                serverSelectionTimeoutMS=10000,  # 10 seconds for server selection
+                socketTimeoutMS=20000,             # 20 seconds for socket operations
+                connectTimeoutMS=10000,            # 10 seconds for initial connection
                 retryWrites=False  # CRITICAL: Must be False for Firestore MongoDB API
             )
             
@@ -62,14 +63,23 @@ class Database:
             raise ConnectionError("Database not connected")
         return self.db[name]
     
-    def test_connection(self):
-        """Test if connection is alive"""
-        try:
-            self.client.admin.command('ping')
-            return True
-        except Exception as e:
-            print(f"❌ Connection test failed: {e}")
-            return False
+    def test_connection(self, retries=2):
+        """Test if connection is alive with retry logic"""
+        for attempt in range(retries + 1):
+            try:
+                self.client.admin.command('ping', maxTimeMS=5000)
+                if attempt > 0:
+                    print(f"✅ Connection restored after {attempt} retry(ies)")
+                return True
+            except Exception as e:
+                if attempt < retries:
+                    print(f"⚠️ Connection test failed (attempt {attempt + 1}/{retries + 1}): {e}")
+                    import time
+                    time.sleep(1)  # Wait 1 second before retry
+                else:
+                    print(f"❌ Connection test failed after {retries + 1} attempts: {e}")
+                    return False
+        return False
     
     def close(self):
         """Close the database connection"""
