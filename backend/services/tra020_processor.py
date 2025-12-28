@@ -17,7 +17,7 @@ def normalize_company_name(name: str) -> str:
     
     Handles:
     - Case normalization (uppercase)
-    - Punctuation removal (., ,)
+    - Punctuation removal (., ,) with space preservation
     - Whitespace normalization (multiple spaces → single space)
     - Legal suffix standardization (S.L. → SL, S.L.U → SLU)
     
@@ -33,15 +33,21 @@ def normalize_company_name(name: str) -> str:
     # Convert to uppercase and strip
     normalized = name.upper().strip()
     
-    # Remove punctuation
-    normalized = normalized.replace(".", "").replace(",", "")
+    # Replace punctuation with space to preserve word boundaries
+    # This handles "A." → "A " instead of "A" which then combines with next word
+    normalized = normalized.replace(".", " ").replace(",", " ")
     
     # Normalize legal suffixes (order matters - longest first)
     suffix_mappings = {
+        "S  L  U": "SLU",  # Handle extra spaces from punctuation removal
         "S L U": "SLU",
+        "S  L": "SL",
         "S L": "SL",
+        "S  A  U": "SAU",
         "S A U": "SAU",
+        "S  A": "SA",
         "S A": "SA",
+        "S  C": "SC",
         "S C": "SC",
         "S COOP": "SCOOP",
     }
@@ -50,7 +56,7 @@ def normalize_company_name(name: str) -> str:
         normalized = normalized.replace(variant, canonical)
     
     # Normalize whitespace (multiple spaces → single space)
-    normalized = re.sub(r'\s+', ' ', normalized)
+    normalized = re.sub(r'\s+', ' ', normalized).strip()
     
     return normalized
 
