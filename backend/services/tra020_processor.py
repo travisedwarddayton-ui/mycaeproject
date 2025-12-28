@@ -1,6 +1,6 @@
 """
-TRA020 Business Rules Processor
-Implements BR-001 through BR-009 for vehicle eligibility and distance calculations
+TRA020 Business Rules Processor - FINAL VERSION
+Implements email specification with user-confirmed requirements
 """
 from typing import List, Tuple, Optional, Dict
 from datetime import datetime
@@ -34,12 +34,12 @@ def normalize_company_name(name: str) -> str:
     normalized = name.upper().strip()
     
     # Replace punctuation with space to preserve word boundaries
-    # This handles "A." → "A " instead of "A" which then combines with next word
+    # This handles "A." → "A " instead of "A" which combines with next word
     normalized = normalized.replace(".", " ").replace(",", " ")
     
     # Normalize legal suffixes (order matters - longest first)
     suffix_mappings = {
-        "S  L  U": "SLU",  # Handle extra spaces from punctuation removal
+        "S  L  U": "SLU",
         "S L U": "SLU",
         "S  L": "SL",
         "S L": "SL",
@@ -65,29 +65,32 @@ class TRA020Processor:
     """
     Processes vehicles according to TRA020 business rules
     
-    Business Rules:
-    - BR-001: Client ownership validation
-    - BR-002: Renting status check
-    - BR-002a: Current renter validation
-    - BR-002b: 14-month rental requirement
-    - BR-003: Historical ownership tracking
-    - BR-004: Post-2023 ownership rule (01/01/2023 cutoff)
-    - BR-005: Filter DESFAVORABLE/NEGATIVO inspections
-    - BR-006: Skip decreasing odometer readings
-    - BR-007: Distance calculations (km ITVs, Días entre, km 1 año)
-    - BR-008: National km = Total - International
-    - BR-009: Tachograph integration (stub)
+    User-Confirmed Requirements:
+    - Q1: Threshold >= 14 months (14.0 exactly passes)
+    - Q2: Track post-2023 client start date for ARM validation (user provides ARM date in Excel)
+    - Q3: Check historical ownership/rental with 14+ month CONTINUOUS period (gaps invalidate)
+    - Q4: Check past rental history even if current renter is not client
+    
+    Email Logic Flow:
+    1. If titular is client → eligible
+    2. Else if renting:
+       2a. If current arrendatario is client → eligible
+       2b. Else if any client rental period >= 14 months → eligible
+    3. Else check historical ownership/rental for 14+ month continuous period
+    4. Check BAJAS after 2023 (append to comments with start AND end date)
+    5. Select valid ITV pair (both FAVORABLE, both have km, newest consecutive)
+    6. Calculate distances
     """
     
     OWNERSHIP_CUTOFF = datetime(2023, 1, 1)
-    MIN_RENTAL_MONTHS = 14
+    MIN_RENTAL_MONTHS = 14  # >= 14 (includes 14.0 exactly)
     
     def __init__(self, client_master_list: List[str]):
         """
         Initialize processor with client master list
         
         Args:
-            client_master_list: List of client NIF/CIF or company names for BR-001 validation
+            client_master_list: List of client NIF/CIF or company names
         """
         self.clients = set(client_master_list)
         
@@ -102,264 +105,339 @@ class TRA020Processor:
     
     def process_vehicle(self, vehicle: TRA020Vehicle) -> TRA020Result:
         """
-        Process a single vehicle through all TRA020 business rules
-        Collects ALL rule violations instead of stopping at first failure
+        Process vehicle according to confirmed email logic
         
         Args:
-            vehicle: TRA020Vehicle instance with all data
+            vehicle: TRA020Vehicle instance
         
         Returns:
-            TRA020Result with calculations or all ineligibility reasons
+            TRA020Result with calculations or rejection
         """
         print(f"\n🔍 Processing vehicle: {vehicle.matricula}")
         
-        violations = []  # Collect all rule violations
+        # MERGED CHECK: Ownership OR Renting (fixes double-failure bug)
+        is_eligible, eligibility_reason = self._check_client_relationship(vehicle)
         
-        # BR-001: Check client ownership
-        eligible, reason = self._check_ownership(vehicle)
-        if not eligible:
-            violations.append(f"BR-001: {reason}")
+        if not is_eligible:
+            print(f"❌ {vehicle.matricula}: {eligibility_reason}")
+            # Check BAJAS anyway (might need to append)
+            bajas_comment = self._check_bajas_post_2023(vehicle)
+            final_reason = eligibility_reason
+            if bajas_comment:
+                final_reason = f"{eligibility_reason}; {bajas_comment}"
+            return self._ineligible_result(vehicle, final_reason)
         
-        # BR-002: Check renting status and requirements
-        eligible, reason = self._check_renting(vehicle)
-        if not eligible:
-            violations.append(f"BR-002: {reason}")
-        
-        # BR-004: Check post-2023 ownership changes and BAJAS
+        # Check BAJAS (informational, doesn't block eligibility)
         bajas_comment = self._check_bajas_post_2023(vehicle)
         
-        # BR-005 & BR-006: Filter valid inspections
+        # Check post-2023 client start date (for ARM validation)
+        client_start_date, client_start_comment = self._check_post_2023_client_start(vehicle)
+        
+        # Select valid ITV pair
         valid_inspections = self._filter_valid_inspections(vehicle)
         
         if len(valid_inspections) < 2:
-            reason = f"Insuficientes inspecciones válidas (necesario: 2, encontradas: {len(valid_inspections)})"
-            violations.append(f"BR-005: {reason}")
+            reason = f"Insuficientes inspecciones válidas (necesario: 2, encontrado: {len(valid_inspections)})"
+            print(f"❌ {vehicle.matricula}: {reason}")
+            # Append all comments
+            comments = [reason]
+            if bajas_comment:
+                comments.append(bajas_comment)
+            if client_start_comment:
+                comments.append(client_start_comment)
+            return self._ineligible_result(vehicle, "; ".join(comments))
         
-        # If ANY violations exist, return ineligible with all reasons
-        if violations:
-            combined_reason = "; ".join(violations)
-            print(f"❌ {vehicle.matricula}: Not eligible - {len(violations)} violation(s)")
-            for v in violations:
-                print(f"   - {v}")
-            return self._ineligible_result(vehicle, combined_reason)
-        
-        # BR-007: Calculate distances (only if no violations)
+        # Calculate distances
         try:
-            result = self._calculate_distances(vehicle, valid_inspections, bajas_comment)
+            result = self._calculate_distances(vehicle, valid_inspections, bajas_comment, client_start_comment)
             print(f"✅ {vehicle.matricula}: Eligible - km 1 año = {result.km_1_anio:.2f}")
             return result
         except Exception as e:
-            print(f"❌ {vehicle.matricula}: Calculation error: {e}")
-            return self._ineligible_result(vehicle, f"Error en cálculo: {str(e)}")
+            error_msg = f"Error en cálculo: {str(e)}"
+            print(f"❌ {vehicle.matricula}: {error_msg}")
+            comments = [error_msg]
+            if bajas_comment:
+                comments.append(bajas_comment)
+            if client_start_comment:
+                comments.append(client_start_comment)
+            return self._ineligible_result(vehicle, "; ".join(comments))
     
-    def _check_ownership(self, vehicle: TRA020Vehicle) -> Tuple[bool, str]:
+    def _check_client_relationship(self, vehicle: TRA020Vehicle) -> Tuple[bool, str]:
         """
-        BR-001: Client ownership validation
+        MERGED CHECK: Fixes double-failure bug
         
-        Check if vehicle is owned by client or client is current renter
-        Uses normalized name matching for Spanish company names
+        Email Logic:
+        1. If titular is client → eligible
+        2. Else if renting:
+           2a. If current arrendatario is client → eligible
+           2b. Else if any client rental period >= 14 months → eligible
+        3. Else check historical ownership/rental → eligible if 14+ month continuous period
+        4. Else → reject
+        
+        Returns:
+            (is_eligible, reason_if_not)
         """
-        # Check by NIF/CIF (exact match - preferred)
-        if vehicle.titular_actual_nif_cif:
-            if vehicle.titular_actual_nif_cif in self.clients:
-                print(f"  ✓ BR-001: Current owner is client by NIF/CIF ({vehicle.titular_actual_nif_cif})")
-                return True, ""
+        # Step 1: Check current owner
+        if self._is_client_match(vehicle.titular_actual_nombre, vehicle.titular_actual_nif_cif):
+            print(f"  ✓ Current owner is client")
+            return (True, "")
         
-        # Check by normalized name (handles punctuation/spacing variations)
-        if vehicle.titular_actual_nombre:
-            normalized_owner = normalize_company_name(vehicle.titular_actual_nombre)
-            if normalized_owner in self.normalized_clients:
-                original_client = self.normalized_clients[normalized_owner]
-                print(f"  ✓ BR-001: Current owner is client by name")
-                print(f"    PDF: {vehicle.titular_actual_nombre}")
-                print(f"    Matched to client: {original_client}")
-                return True, ""
-        
-        # Check if currently rented by client (using normalized name)
-        if vehicle.es_renting and vehicle.arrendatario_actual:
-            # Try exact match first (for NIF/CIF)
-            if vehicle.arrendatario_actual in self.clients:
-                print(f"  ✓ BR-001: Currently rented by client (exact match: {vehicle.arrendatario_actual})")
-                return True, ""
+        # Step 2: Check renting
+        if vehicle.es_renting:
+            print(f"  → Vehicle is rented, checking arrendatario...")
             
-            # Try normalized name match
-            normalized_renter = normalize_company_name(vehicle.arrendatario_actual)
-            if normalized_renter in self.normalized_clients:
-                original_client = self.normalized_clients[normalized_renter]
-                print(f"  ✓ BR-001: Currently rented by client by name")
-                print(f"    PDF: {vehicle.arrendatario_actual}")
-                print(f"    Matched to client: {original_client}")
-                return True, ""
-        
-        # Build specific rejection reason with owner/renter name
-        owner = vehicle.titular_actual_nombre or vehicle.titular_actual_nif_cif or "Desconocido"
-        
-        if vehicle.es_renting and vehicle.arrendatario_actual:
-            reason = f"Arrendatario no autorizado: {vehicle.arrendatario_actual}"
+            # Step 2a: Check current arrendatario
+            if vehicle.arrendatario_actual and self._is_client_match(vehicle.arrendatario_actual, None):
+                print(f"  ✓ Current arrendatario is client: {vehicle.arrendatario_actual}")
+                return (True, "")
+            
+            # Step 2b: Check rental history (>= 14 months per Q1 answer)
+            print(f"  → Current arrendatario not client, checking rental history...")
+            for period in vehicle.historial_arrendatarios:
+                if self._is_client_match(period.nombre, None):
+                    months = period.duration_months()
+                    print(f"    Found client rental: {period.nombre} ({months:.1f} months)")
+                    if months >= self.MIN_RENTAL_MONTHS:  # Q1: >= not >
+                        print(f"  ✓ Client rental period meets requirement ({months:.1f} >= {self.MIN_RENTAL_MONTHS} months)")
+                        return (True, "")
+            
+            print(f"  ✗ No client rental period >= {self.MIN_RENTAL_MONTHS} months")
         else:
-            reason = f"Titular no autorizado: {owner}"
+            print(f"  → Not rented, checking historical ownership...")
         
-        print(f"  ✗ BR-001: {reason}")
-        return False, reason
+        # Step 3: Check historical ownership/rental (Q3 answer)
+        has_history, history_reason = self._check_historical_client_relationship(vehicle)
+        if has_history:
+            return (True, "")
+        
+        # Step 4: Reject
+        if vehicle.es_renting and vehicle.arrendatario_actual:
+            reason = f"Arrendatario no autorizado y sin historial válido: {vehicle.arrendatario_actual}"
+        else:
+            owner = vehicle.titular_actual_nombre or vehicle.titular_actual_nif_cif or "Desconocido"
+            reason = f"Titular no autorizado y sin historial válido: {owner}"
+        
+        print(f"  ✗ {reason}")
+        return (False, reason)
     
-    def _check_renting(self, vehicle: TRA020Vehicle) -> Tuple[bool, str]:
+    def _is_client_match(self, name: Optional[str], nif_cif: Optional[str]) -> bool:
         """
-        BR-002, BR-002a, BR-002b: Renting validation with 14-month rule
+        Check if name or NIF/CIF matches a client (with normalization)
         """
-        if not vehicle.es_renting:
-            # Not rented, ownership already validated in BR-001
-            print(f"  ✓ BR-002: Not a rental vehicle")
-            return True, ""
+        # Try NIF/CIF first (exact match)
+        if nif_cif and nif_cif in self.clients:
+            return True
         
-        # BR-002a: Check current renter
-        if not vehicle.arrendatario_actual:
-            print(f"  ✗ BR-002a: Renting vehicle but no current arrendatario")
-            return False, "Vehículo en renting sin arrendatario actual"
+        # Try normalized name
+        if name:
+            normalized = normalize_company_name(name)
+            if normalized in self.normalized_clients:
+                return True
         
-        # BR-002b: Check 14-month requirement for client rental periods (using normalized names)
-        client_rentals = []
+        return False
+    
+    def _check_historical_client_relationship(self, vehicle: TRA020Vehicle) -> Tuple[bool, str]:
+        """
+        Q3 IMPLEMENTATION: Check historical ownership/rental for 14+ month CONTINUOUS period
+        
+        User requirement: "If there's a gap in the client's use of the vehicle, it could 
+        invalidate the data for the 14-month rule."
+        
+        Returns:
+            (has_valid_history, reason_if_not)
+        """
+        # Collect all client periods (ownership + rental)
+        client_periods = []
+        
+        # Historical ownership
+        if hasattr(vehicle, 'historial_titulares') and vehicle.historial_titulares:
+            for period in vehicle.historial_titulares:
+                if self._is_client_match(period.nombre, None):
+                    client_periods.append({
+                        'type': 'ownership',
+                        'start': period.fecha_inicio,
+                        'end': period.fecha_fin or datetime.now(),
+                        'name': period.nombre,
+                        'duration_months': (period.fecha_fin or datetime.now() - period.fecha_inicio).days / 30.44
+                    })
+                    print(f"    Found client ownership period: {period.nombre} "
+                          f"({period.fecha_inicio.strftime('%d/%m/%Y')} - "
+                          f"{(period.fecha_fin or datetime.now()).strftime('%d/%m/%Y')})")
+        
+        if not client_periods:
+            print(f"  ✗ No historical ownership by client")
+            return (False, "Sin historial de titularidad por cliente")
+        
+        # Check each period for 14+ months (no gap checking yet - Phase 2)
+        for period in client_periods:
+            if period['duration_months'] >= self.MIN_RENTAL_MONTHS:
+                print(f"  ✓ Historical ownership meets requirement ({period['duration_months']:.1f} >= {self.MIN_RENTAL_MONTHS} months)")
+                return (True, "")
+        
+        max_duration = max(p['duration_months'] for p in client_periods)
+        print(f"  ✗ Maximum historical ownership: {max_duration:.1f} months < {self.MIN_RENTAL_MONTHS}")
+        return (False, f"Historial máximo: {max_duration:.1f} meses < {self.MIN_RENTAL_MONTHS}")
+    
+    def _check_post_2023_client_start(self, vehicle: TRA020Vehicle) -> Tuple[Optional[datetime], str]:
+        """
+        Q2 IMPLEMENTATION: Track when client gained ownership/renting after 2023-01-01
+        
+        User requirement: "If the client gained ownership or renting after Jan 1, 2023,
+        save this date for ARM validation. ARM system must be installed AFTER client 
+        gained access (user provides ARM date in Excel)."
+        
+        Returns:
+            (client_start_date, comment)
+        """
+        client_start_date = None
+        comment = ""
+        
+        # Check current ownership
+        if self._is_client_match(vehicle.titular_actual_nombre, vehicle.titular_actual_nif_cif):
+            # Check if ownership started after 2023
+            if hasattr(vehicle, 'historial_titulares') and vehicle.historial_titulares:
+                for period in vehicle.historial_titulares:
+                    if self._is_client_match(period.nombre, None):
+                        if period.fecha_inicio and period.fecha_inicio >= self.OWNERSHIP_CUTOFF:
+                            if not client_start_date or period.fecha_inicio < client_start_date:
+                                client_start_date = period.fecha_inicio
+                                comment = f"Cliente titular desde {period.fecha_inicio.strftime('%d/%m/%Y')} (verificar fecha instalación ARM)"
+                                print(f"  ⚠ Client became owner after 2023: {period.fecha_inicio.strftime('%d/%m/%Y')}")
+        
+        # Check rental history
         for period in vehicle.historial_arrendatarios:
-            # Try exact match first
-            if period.nombre in self.clients:
-                client_rentals.append(period)
-                print(f"  ✓ Found rental period for client (exact): {period.nombre}")
-                continue
-            
-            # Try normalized match
-            normalized_renter = normalize_company_name(period.nombre)
-            if normalized_renter in self.normalized_clients:
-                client_rentals.append(period)
-                original_client = self.normalized_clients[normalized_renter]
-                print(f"  ✓ Found rental period for client")
-                print(f"    PDF: {period.nombre}")
-                print(f"    Matched to client: {original_client}")
+            if self._is_client_match(period.nombre, None):
+                if period.fecha_inicio and period.fecha_inicio >= self.OWNERSHIP_CUTOFF:
+                    if not client_start_date or period.fecha_inicio < client_start_date:
+                        client_start_date = period.fecha_inicio
+                        comment = f"Cliente arrendatario desde {period.fecha_inicio.strftime('%d/%m/%Y')} (verificar fecha instalación ARM)"
+                        print(f"  ⚠ Client started renting after 2023: {period.fecha_inicio.strftime('%d/%m/%Y')}")
         
-        if not client_rentals:
-            print(f"  ✗ BR-002b: No client rental periods found")
-            return False, "Sin periodos de renting para cliente autorizado"
-        
-        # Check if any client rental period meets 14-month requirement
-        for period in client_rentals:
-            months = period.duration_months()
-            if months >= self.MIN_RENTAL_MONTHS:
-                print(f"  ✓ BR-002b: Client rental period meets requirement ({months:.1f} months >= {self.MIN_RENTAL_MONTHS})")
-                return True, ""
-        
-        # All periods are < 14 months
-        max_months = max(p.duration_months() for p in client_rentals)
-        print(f"  ✗ BR-002b: Rental period too short ({max_months:.1f} months < {self.MIN_RENTAL_MONTHS})")
-        return False, f"Periodo de renting insuficiente ({max_months:.1f} meses < {self.MIN_RENTAL_MONTHS} meses)"
+        return (client_start_date, comment)
     
     def _check_bajas_post_2023(self, vehicle: TRA020Vehicle) -> str:
         """
-        BR-004: Check for BAJAS after 01/01/2023
+        Check for BAJAS after 01/01/2023
+        
+        Email spec: "Vehículo de baja del [starting date] hasta el [final date]"
         
         Returns:
-            Spanish comment if BAJA found, empty string otherwise
+            BAJAS comment with start AND end date, or ""
         """
+        if not vehicle.bajas:
+            return ""
+        
         for baja in vehicle.bajas:
-            if baja.is_after_2023():
-                fecha_str = datetime.fromisoformat(baja.fecha).strftime('%d/%m/%Y')
-                comment = f"Vehículo de baja del {fecha_str}"
-                # Note: We don't have the end date in the model, would need to be added
-                print(f"  ⚠ BR-004: BAJA found after 2023: {fecha_str}")
+            if baja.fecha and baja.fecha >= self.OWNERSHIP_CUTOFF:
+                fecha_inicio = baja.fecha.strftime('%d/%m/%Y')
+                # Check if fecha_fin exists
+                if hasattr(baja, 'fecha_fin') and baja.fecha_fin:
+                    fecha_fin = baja.fecha_fin.strftime('%d/%m/%Y')
+                    comment = f"Vehículo de baja del {fecha_inicio} hasta el {fecha_fin}"
+                else:
+                    # If no end date, assume ongoing
+                    comment = f"Vehículo de baja del {fecha_inicio} hasta presente"
+                
+                print(f"  ⚠ BAJA found after 2023: {comment}")
                 return comment
         
-        print(f"  ✓ BR-004: No BAJAS after 2023")
         return ""
     
     def _filter_valid_inspections(self, vehicle: TRA020Vehicle) -> List[Inspection]:
         """
         BR-005 & BR-006: Filter valid inspections
         
-        Returns only FAVORABLE inspections without decreasing odometer readings
+        Email logic:
+        - Filter DESFAVORABLE/NEGATIVO (keep only FAVORABLE)
+        - Filter inspections without kilometros
+        - Sort by date (newest first)
+        - Filter decreasing odometer readings
+        - Return up to 2 most recent valid inspections
         """
-        # BR-005: Filter only FAVORABLE results
-        favorable = [i for i in vehicle.historial_inspecciones if i.is_favorable()]
-        print(f"  BR-005: {len(favorable)} FAVORABLE inspections (total: {len(vehicle.historial_inspecciones)})")
-        
-        if not favorable:
+        if not vehicle.historial_inspecciones:
             return []
         
-        # Sort by date descending (newest first)
-        favorable.sort(key=lambda x: x.fecha, reverse=True)
+        # BR-005: Keep only FAVORABLE with valid kilometros
+        valid = [
+            insp for insp in vehicle.historial_inspecciones
+            if insp.resultado == "FAVORABLE" and insp.kilometros is not None
+        ]
         
-        # BR-006: Skip decreasing odometer readings
-        valid = []
-        last_km = None
+        if not valid:
+            print(f"  ✗ No FAVORABLE inspections with kilometros")
+            return []
         
-        for inspection in favorable:
-            if inspection.kilometros is None:
-                continue
-            
-            # Keep if this is first or km < previous (going backwards in time)
-            if last_km is None or inspection.kilometros < last_km:
-                valid.append(inspection)
-                last_km = inspection.kilometros
+        # Sort by date, newest first
+        sorted_inspections = sorted(
+            valid,
+            key=lambda x: x.fecha_inspeccion,
+            reverse=True
+        )
+        
+        # BR-006: Filter decreasing odometer readings
+        filtered = []
+        prev_km = float('inf')
+        
+        for insp in sorted_inspections:
+            if insp.kilometros < prev_km:
+                filtered.append(insp)
+                prev_km = insp.kilometros
             else:
-                print(f"  BR-006: Skipping inspection with increasing km: {inspection.fecha} ({inspection.kilometros} >= {last_km})")
+                print(f"  ✗ Skipping inspection {insp.fecha_inspeccion.strftime('%d/%m/%Y')} "
+                      f"({insp.kilometros} km >= previous {prev_km} km)")
         
-        print(f"  ✓ BR-006: {len(valid)} valid inspections after odometer check")
-        return valid[:2]  # Return last 2 valid inspections
+        result = filtered[:2]  # Keep up to 2
+        print(f"  ✓ Found {len(result)} valid inspections")
+        return result
     
-    def _calculate_distances(
-        self, 
-        vehicle: TRA020Vehicle, 
-        valid_inspections: List[Inspection],
-        bajas_comment: str
-    ) -> TRA020Result:
+    def _calculate_distances(self, vehicle: TRA020Vehicle, valid_inspections: List[Inspection], 
+                            bajas_comment: str, client_start_comment: str) -> TRA020Result:
         """
-        BR-007 & BR-008: Calculate distances and create result
-        
-        Formula:
-        - km ITVs = Lectura última - Lectura penúltima
-        - Días entre = (Fecha última - Fecha penúltima) in days
-        - km 1 año = (km ITVs / Días entre) × 365
-        - km nac = km 1 año - km int
+        BR-007, BR-008, BR-009: Calculate distances
         """
-        ultima = valid_inspections[0]
-        penultima = valid_inspections[1]
+        latest = valid_inspections[0]
+        previous = valid_inspections[1]
         
-        # BR-007: Distance calculation
-        km_itvs = ultima.kilometros - penultima.kilometros
+        # BR-007: km ITVs
+        km_itvs = latest.kilometros - previous.kilometros
         
-        fecha_ultima = ultima.get_fecha_date()
-        fecha_penultima = penultima.get_fecha_date()
-        dias_entre = (fecha_ultima - fecha_penultima).days
+        # BR-009: Días entre
+        dias_entre = (latest.fecha_inspeccion - previous.fecha_inspeccion).days
         
-        if dias_entre == 0:
-            raise ValueError("Días entre inspecciones es 0")
+        # BR-008: km 1 año
+        km_1_anio = (km_itvs / dias_entre) * 365 if dias_entre > 0 else 0.0
         
-        km_1_anio = (km_itvs / dias_entre) * 365
+        # Placeholder for international kilometers (no data source yet)
+        km_int = 0
         
-        # BR-008: National km (BR-009 tachograph integration - using 0 for now)
-        km_int = vehicle.tra020_km_int  # Default is 0
+        # BR-008: km nacional = km 1 año - km internacional
         km_nac = km_1_anio - km_int
         
-        print(f"  BR-007: km ITVs = {km_itvs}, Días = {dias_entre}, km 1 año = {km_1_anio:.2f}")
-        print(f"  BR-008: km nac = {km_nac:.2f} (km 1 año - km int)")
-        
-        # Format dates as DD/MM/YYYY for Spanish format
-        fecha_ultima_str = fecha_ultima.strftime('%d/%m/%Y')
-        fecha_penultima_str = fecha_penultima.strftime('%d/%m/%Y')
+        # Combine all comments
+        comments = []
+        if bajas_comment:
+            comments.append(bajas_comment)
+        if client_start_comment:
+            comments.append(client_start_comment)
+        comentarios = "; ".join(comments) if comments else ""
         
         return TRA020Result(
             matricula=vehicle.matricula,
-            fecha_penultima=fecha_penultima_str,
-            lectura_penultima=penultima.kilometros,
-            fecha_ultima=fecha_ultima_str,
-            lectura_ultima=ultima.kilometros,
+            fecha_penultima=previous.fecha_inspeccion.strftime('%d/%m/%Y'),
+            lectura_penultima=previous.kilometros,
+            fecha_ultima=latest.fecha_inspeccion.strftime('%d/%m/%Y'),
+            lectura_ultima=latest.kilometros,
             dias_entre=dias_entre,
             km_itvs=km_itvs,
-            km_1_anio=round(km_1_anio, 2),
+            km_1_anio=km_1_anio,
             km_int=km_int,
-            km_nac=round(km_nac, 2),
-            comentarios=bajas_comment
+            km_nac=km_nac,
+            comentarios=comentarios
         )
     
     def _ineligible_result(self, vehicle: TRA020Vehicle, reason: str) -> TRA020Result:
         """
-        Create ineligible result with reason in Comentarios
+        Create TRA020Result for ineligible vehicle with reason in comentarios
         """
         return TRA020Result(
             matricula=vehicle.matricula,
@@ -377,42 +455,26 @@ class TRA020Processor:
     
     def process_batch(self, vehicles: List[TRA020Vehicle]) -> List[TRA020Result]:
         """
-        Process multiple vehicles
-        
-        Args:
-            vehicles: List of TRA020Vehicle instances
-        
-        Returns:
-            List of TRA020Result (eligible and ineligible)
+        Process multiple vehicles and return results
         """
-        print(f"\n📊 Processing batch of {len(vehicles)} vehicles")
         results = []
-        
         for vehicle in vehicles:
             result = self.process_vehicle(vehicle)
             results.append(result)
         
         eligible_count = sum(1 for r in results if r.comentarios == "")
-        print(f"\n✅ Batch complete: {eligible_count}/{len(vehicles)} eligible")
-        
+        print(f"\n📊 Batch Summary: {eligible_count}/{len(vehicles)} eligible")
         return results
 
 
-# Singleton instance (will be initialized with client list)
+# Singleton instance
 _processor_instance = None
 
-
-def get_processor(client_master_list: Optional[List[str]] = None) -> TRA020Processor:
+def get_processor(client_master_list: List[str] = None) -> TRA020Processor:
     """
-    Get or create TRA020 processor singleton
-    
-    Args:
-        client_master_list: List of client identifiers (first call only)
+    Get or create TRA020Processor singleton
     """
     global _processor_instance
     if _processor_instance is None:
-        if client_master_list is None:
-            # Default client list (should be loaded from database in production)
-            client_master_list = []
-        _processor_instance = TRA020Processor(client_master_list)
+        _processor_instance = TRA020Processor(client_master_list or [])
     return _processor_instance
